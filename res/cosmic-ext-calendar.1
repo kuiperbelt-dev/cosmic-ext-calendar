@@ -1,0 +1,38 @@
+.TH COSMIC-EXT-CALENDAR 1 "December 2026" "cosmic-ext-calendar 0.1.0" "User Commands"
+.SH NAME
+cosmic-ext-calendar \- calendar for the COSMIC desktop
+.SH SYNOPSIS
+.B cosmic-ext-calendar
+.br
+.B cosmic-ext-calendar \-\-show\-event
+.I SOURCE UID RID START
+.br
+.B cosmic-ext-calendar
+.RB [ \-\-version | \-\-help ]
+.SH DESCRIPTION
+Calendar shows and edits the calendars and task lists kept by Evolution Data Server: accounts added in
+GNOME Online Accounts (Google, Microsoft, Nextcloud, Exchange and other CalDAV servers), subscribed
+calendars and local ones. It has Day, Week, Month and Year views, search, quick add, invitation
+answers and tasks. A task can be checked off or deleted. Alerts need
+.BR cosmic-ext-alerts ;
+editing tasks needs
+.BR cosmic-ext-listastic .
+.PP
+Only one window runs at a time. Starting the program again shows the window that is open.
+.PP
+.B cosmic-ext-calendar-applet
+is the panel applet.
+.SH OPTIONS
+.TP
+.BI \-\-show\-event " SOURCE UID RID START"
+Open one event's card. RID is empty for an event that does not repeat; START is in UTC, as
+2027-03-11T15:00:00Z.
+.TP
+.BR \-\-version ", " \-V
+Print the version.
+.TP
+.BR \-\-help ", " \-h
+Print the usage.
+.SH SEE ALSO
+.BR gnome-online-accounts-gtk (1),
+.BR cosmic\-ext\-alerts (1)

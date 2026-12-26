@@ -1,0 +1,52 @@
+[package]
+name = "cosmic-ext-calendar"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Calendar for the COSMIC desktop"
+default-run = "cosmic-ext-calendar"
+repository = "https://github.com/prestonbrown/cosmic-ext-calendar"
+
+[workspace]
+members = [".", "crates/calendar-core"]
+
+[dependencies]
+reminders-core = { path = "vendor/reminders-core" }
+eds-calendar = { path = "vendor/cosmic-ext-eds/eds-calendar" }
+account-bar = { path = "vendor/cosmic-ext-eds/account-bar" }
+mini-month = { path = "vendor/cosmic-ext-eds/mini-month" }
+anchored = { path = "vendor/cosmic-ext-eds/anchored" }
+calendar-core = { path = "crates/calendar-core" }
+# Software renderer only: the GPU renderer starts later and uses more memory (docs/DESIGN.md).
+libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["about", "applet", "winit", "wayland", "tokio", "multi-window", "desktop", "desktop-systemd-scope", "single-instance", "xdg-portal", "a11y"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+chrono-tz = "0.10"
+libc = "0.2"
+futures = "0.3"
+i18n-embed = { version = "0.16", features = ["fluent-system", "desktop-requester"] }
+i18n-embed-fl = "0.10"
+# Asks Google for tasks' deadlines, through the system's libcurl.
+curl = { version = "0.4", default-features = false }
+rust-embed = "8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zbus = "5"
+tokio = { version = "1", features = ["rt", "time", "process", "sync"] }
+
+[features]
+# The tests that run against a private Evolution Data Server.
+rig = ["eds-calendar/rig"]
+
+[[test]]
+name = "rig_task_delete"
+required-features = ["rig"]
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+debug = 1
+
+# The software renderer's damage grouping, see vendor/iced_graphics/PATCH.md.
+[patch."https://github.com/pop-os/libcosmic.git"]
+iced_graphics = { path = "vendor/iced_graphics" }

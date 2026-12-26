@@ -1,0 +1,26 @@
+Source: cosmic-ext-calendar
+Section: utils
+Priority: optional
+Maintainer: Preston Brown <7024735+prestonbrown@users.noreply.github.com>
+Build-Depends:
+    debhelper-compat (=13),
+    just (>= 1.13),
+    libcurl4-openssl-dev,
+    libwayland-dev,
+    libxkbcommon-dev,
+    pkg-config,
+    rust-all,
+    zlib1g-dev,
+Standards-Version: 4.6.2
+Homepage: https://github.com/prestonbrown/cosmic-ext-calendar
+Rules-Requires-Root: no
+
+Package: cosmic-ext-calendar
+Architecture: amd64 arm64
+Depends: ${misc:Depends}, ${shlibs:Depends}, ca-certificates, evolution-data-server, libwayland-client0, libxkbcommon0
+Recommends: cosmic-ext-alerts, gnome-online-accounts-gtk, xdg-utils
+Suggests: cosmic-ext-listastic
+Description: Calendar for the COSMIC(TM) desktop
+ Calendar shows and edits the calendars and task lists kept by Evolution Data
+ Server: Google, Microsoft, Nextcloud and other CalDAV accounts added in Online
+ Accounts, subscribed calendars and local ones. It comes with a panel applet.
