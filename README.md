@@ -1,123 +1,108 @@
-# Calendar for COSMIC
+<img src="https://kuiperbelt.dev/img/app-calendar.svg" alt="" width="96" align="right">
 
-See what is next without opening a browser. Calendar is a calendar app and panel applet for the COSMIC desktop: your
-Google, Microsoft and Nextcloud calendars and task lists, and ones kept only on your computer. You add online accounts
-in GNOME Online Accounts; no account is needed to start.
+# Calendar
+
+Your Google, Microsoft and Nextcloud calendars on your desktop. Type “lunch with Ana friday 12:30” and it's in, and answer your invitations there too. If you miss the calendar on your Mac or PC, this is it.
+
+[Manual](docs/MANUAL.md) · [kuiperbelt.dev/calendar](https://kuiperbelt.dev/calendar/) · [What's new](CHANGELOG.md)
 
 ![Week view](docs/images/week.png)
 
-## What it does
-
-- Day, Week, Month and Year views, search, and an optional second time zone
-- Create, edit, move, resize and delete events, including repeating ones
-- Quick add: type "lunch with Ana friday 12:30 to 1:30 at Cafe" and check what was read before saving
-- Accept, maybe or decline invitations
-- Tasks on their due day: check them off or delete them
-- Undo for deleting, moving, resizing, saving a repeating event, checking off, quick add and closing an editor
-- `cosmic-ext-calendar-applet`: a panel clock with a month, the next event, and today's and tomorrow's events
-
-The [manual](docs/MANUAL.md) explains each of these.
-
-## What needs something else
-
-| For | You need |
-| --- | --- |
-| Google, Microsoft, Nextcloud, Exchange and other CalDAV calendars | an account in GNOME Online Accounts (`gnome-online-accounts-gtk`) |
-| Alerts as COSMIC notifications | `cosmic-ext-alerts`, released with Calendar |
-| Editing tasks and managing task lists | Listastic (`cosmic-ext-listastic`), the reminders app |
-
-Local calendars and tasks need none of these. Calendar itself only needs `evolution-data-server`.
+Your tasks show on the day they're due, and a clock for the panel tells you what's next. You don't need an account. Calendars can stay on this computer.
 
 ## Install
 
-On Ubuntu 24.04, Debian 13 or another system that uses .deb packages, download
-`cosmic-ext-calendar_0.1.0_amd64.deb` and `cosmic-ext-alerts_0.1.0_amd64.deb` from the
-[releases page](https://github.com/prestonbrown/cosmic-ext-calendar/releases) and install them:
+Add my package source once, and you get updates with the rest of your system:
 
 ```sh
-sudo apt install ./cosmic-ext-calendar_0.1.0_amd64.deb ./cosmic-ext-alerts_0.1.0_amd64.deb
+curl -LO https://apt.kuiperbelt.dev/kuiperbelt-archive.deb
+sudo apt install ./kuiperbelt-archive.deb
+sudo apt update
+sudo apt install cosmic-ext-calendar cosmic-ext-alerts
 ```
 
-`cosmic-ext-alerts` shows alerts for events and tasks as COSMIC notifications. Calendar works without it. To install
-from source, see [Building](#building), then run `sudo just install` here and `sudo just install` in
-`vendor/cosmic-ext-eds`.
+After that all my apps are in COSMIC Store too.
 
-Add the applet in COSMIC Settings, under the panel's applets.
+If you'd rather not add it, download both `.deb` files from the [releases page](https://github.com/kuiperbelt-dev/cosmic-ext-calendar/releases), open a terminal in the folder they're in, and run:
 
-## Keys
+```sh
+sudo apt install ./cosmic-ext-calendar_*_amd64.deb ./cosmic-ext-alerts_*_amd64.deb
+```
 
-Ctrl+1 to Ctrl+4 switch views, Ctrl+N is quick add, Ctrl+F searches, Ctrl+Z undoes, Ctrl+T goes to today.
-Ctrl+? lists every key.
+It's for Pop!_OS, Ubuntu 24.04 or newer, and Debian 13, on 64-bit Intel and AMD processors. Calendar is made for COSMIC. `cosmic-ext-alerts` is what shows the notifications.
 
-## Where data is stored
+To edit tasks and task lists, install [Listastic](https://github.com/kuiperbelt-dev/cosmic-ext-listastic). In Calendar you can check them off or delete them.
 
-Events and tasks are stored by Evolution Data Server, which also syncs your accounts. Calendar keeps:
+## First steps
 
-| Where | What |
-| --- | --- |
-| `~/.config/cosmic/io.github.prestonbrown.cosmic_ext_calendar/` | Settings |
-| `~/.cache/io.github.prestonbrown.cosmic_ext_calendar/` | A copy of what the window last showed, event details and account names included, so there is something to show at once. Only you can read it. |
-| `google-tasks.json` in the same folder | With **Show deadlines** on: ids, deadlines and page addresses of Google tasks, no titles. Removed when you switch it off. |
-| `~/.local/share/io.github.prestonbrown.cosmic_ext_listastic/` | Fields a task list cannot store, such as a due time on a Google list. Shared with Listastic. |
+Click **Accounts…** and sign in to your account, or choose **Use this computer only**. Then press Ctrl+N and type an event on one line, like `lunch with Ana friday 12:30 to 1:30 at Cafe`. You see what it understood before you save.
 
-The alert service keeps what it has shown and snoozed in `~/.local/state/cosmic-ext-alerts/`.
+For the clock, open COSMIC Settings, go to Desktop, Panel, Configure panel applets, click **Add applet** and pick **Calendar**.
 
-Log lines hold times, counts and error codes, never titles, places, notes or account names.
-
-## What it connects to
-
-Evolution Data Server, Online Accounts and the alert service, on this computer. Evolution Data Server talks to your
-accounts; Calendar has no sign-in of its own. Video call links open in your browser.
-
-Calendar itself asks Google in one case only: when **Show deadlines** is on for a Google account in Settings. It is off
-at first. Then, about once an hour and when you refresh:
-
-- It gets a sign-in token from Online Accounts, uses it for that question and does not store or log it.
-- It sends the token and the id of each of the account's task lists to `tasks.googleapis.com`, and nothing else.
-- It reads the ids, deadlines and page addresses of the open tasks. It changes nothing.
-
-**Open in Google Tasks** opens the task's page, or Google Tasks, in your browser. The address holds no sign-in.
-
-Calendar never sends mail. For a calendar whose server writes to guests, saving a change to an event with guests
-makes the server write to them. Calendar says so before you do it: a line in the editor, a
-question before a drag, a delete or an undo, and a line on the card before you accept or decline.
+| Key | Does |
+|---|---|
+| Ctrl+1 to Ctrl+4 | Day, week, month, year |
+| Ctrl+T | Today |
+| Ctrl+E | Edit the event |
+| Ctrl+F | Search |
+| Ctrl+Z | Undo |
+| Ctrl+? | All keys |
 
 ## Known limits
 
-- Tried with test servers, and repeating events also on one Google account. Not tried with real Nextcloud, iCloud
-  or Microsoft accounts. Keep a copy of calendars that matter.
-- An event's guests can be set on a new event or one that does not repeat. An answer to an invitation covers the
-  whole series.
-- An event with guests cannot be moved to another calendar that writes to guests.
-- On Google, a repeating event with changed days cannot be switched between timed and all-day. It stays as it was.
-- While a repeating event is being saved, another device may show its changed days wrong for a moment.
-- Moving all events a day later on Google can leave single days stored apart that look like the others.
+- It's tested with Google. Real Nextcloud, iCloud and Microsoft accounts haven't been tried yet. Keep a copy of calendars that matter.
+- You can't create a calendar or subscribe to one from the app.
+- You can set the guests of an event that doesn't repeat. Your answer to an invitation covers the whole series.
+- An event with guests can't be moved to another calendar that writes to guests.
+- On Google, a repeating event with changed days can't be switched between timed and all-day.
 - **This and following** with a new title keeps the old title on days you had changed. **All events** renames them.
-- A change made elsewhere in the same second as your save may not be seen.
-- **Restore**, offered when a save stops half way, is gone once you quit Calendar.
-- Calendars cannot be created or subscribed to from the app.
-- Quick add reads English. The app is in English only.
+- If somebody changes the same event in the same second as you, you may not see it.
+- If a save stops halfway, **Restore** is there until you quit Calendar.
+- Quick add reads English only, and the app is in English.
 
-## Building
+## Privacy and files
 
-Needs a Rust toolchain (edition 2024), `just`, `pkg-config`, `libcurl4-openssl-dev`, `zlib1g-dev`,
-`libwayland-dev` and `libxkbcommon-dev`. The alerts
-package also needs `libglib2.0-dev` and the runtime libraries `libecal-2.0` and `libedataserver-1.2`.
+Calendar doesn't collect anything. Your events are kept and synced by Evolution Data Server, a part of the system that other apps use too, and it talks to your accounts. Calendar never sees your password.
+
+There is one exception. If you switch on **Show deadlines** for a Google account in the settings, Calendar asks Google for the deadlines of your tasks itself, about once an hour. It sends the sign-in it gets from Online Accounts and the ids of your task lists, stores neither the sign-in nor any titles, and changes nothing.
+
+Calendar never sends mail. Some servers write to the guests when you change an event, and Calendar tells you before you do it.
+
+| Where | What |
+|---|---|
+| `~/.config/cosmic/io.github.prestonbrown.cosmic_ext_calendar/` | Settings |
+| `~/.cache/io.github.prestonbrown.cosmic_ext_calendar/` | A copy of what the window showed last, with event details and account names, so it has something to show at once. Only you can read it |
+| `~/.local/share/io.github.prestonbrown.cosmic_ext_listastic/` | What a task list can't store, shared with Listastic |
+| `~/.local/state/cosmic-ext-alerts/` | Which alerts were shown or snoozed |
+
+## Build it yourself
+
+You need a current stable [Rust](https://rustup.rs) and these packages:
 
 ```sh
-cargo build --release
-cargo test --workspace
-(cd vendor/cosmic-ext-eds && just build-release)    # the alerts service
+sudo apt install build-essential just pkg-config libcurl4-openssl-dev zlib1g-dev libxkbcommon-dev \
+  libwayland-dev libglib2.0-dev libecal-2.0-3 libedataserver-1.2-27t64
+git clone https://github.com/kuiperbelt-dev/cosmic-ext-calendar
+cd cosmic-ext-calendar
+just build-release
+sudo just install
+(cd vendor/cosmic-ext-eds && just build-release && sudo just install)
 ```
 
-`just package` builds Calendar's `.deb`; `tools/check-deb-local.sh` builds and checks both packages in containers.
-The window checks (`tools/*-check.sh`, `tools/screenshots.sh`) need `vdesk`, a headless desktop wrapper that is not
-part of this repository.
+The last line builds the notifications. [vendor/README.md](vendor/README.md) says where the code shared with other apps comes from.
 
-`vendor/` holds code shared with other apps ([vendor/README.md](vendor/README.md)).
+`tools/build-deb.sh` makes both packages. Run it on Ubuntu 24.04 with Rust installed; it gets the rest with `apt`.
+
+## Feedback and contributing
+
+My apps don't phone home, so I only know what you tell me. What broke, what's missing, what gets on your nerves? [Send feedback](https://kuiperbelt.dev/feedback/) or open an [issue](https://github.com/kuiperbelt-dev/cosmic-ext-calendar/issues). Tell me if you like something, too.
+
+If you like to tinker, it's all here. Take Calendar apart, build your own version, send me a pull request. [docs/DESIGN.md](docs/DESIGN.md) explains how it works inside.
 
 ## License
 
-The source is GPL-3.0-or-later. The built programs link GPL-3.0-only crates from libcosmic and the COSMIC panel, so
-the binaries are distributed under GPL-3.0. [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) lists everything
-linked in. COSMIC is a trademark of System76, Inc.; this is an independent project.
+[GPL-3.0-or-later](LICENSE). The package includes some GPL-3.0-only code from COSMIC, so the package as a whole is GPL-3.0. [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) lists everything built into it.
+
+COSMIC is a trademark of System76, Inc. Calendar is an independent project and is not affiliated with or endorsed by System76.
+
+This project was written with substantial help from AI coding tools, and reviewed and tested by a human.
