@@ -164,6 +164,7 @@ week-start-saturday = Saturday
 
 menu-new-event = New event
 new = New
+new-tip = New (Ctrl+N)
 search-tip = Search… (Ctrl+F)
 menu-focus-next = Next event
 menu-focus-previous = Previous event

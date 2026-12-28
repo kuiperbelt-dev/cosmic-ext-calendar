@@ -133,7 +133,7 @@ pub fn header_center(app: &App) -> Vec<Element<'_, Message>> {
     ]
 }
 
-/// The heading over the grid: the month and year, then Today and the arrows.
+/// The heading over the grid: the month and year, then New, Today and the arrows.
 pub fn topbar(app: &App) -> Element<'_, Message> {
     let sp = theme::spacing();
     let m = &app.model;
@@ -176,6 +176,7 @@ pub fn topbar(app: &App) -> Element<'_, Message> {
         title = title.push(one_line(text::body(fl!("getting-calendars"))));
     }
     let tools = [
+        new_button(app),
         button::standard(fl!("today"))
             .on_press(Message::Today)
             .into(),
@@ -191,8 +192,7 @@ pub fn topbar(app: &App) -> Element<'_, Message> {
     let head = row::with_capacity(5)
         .spacing(sp.space_xs)
         .align_y(Alignment::Center)
-        .push(title)
-        .push(widget::space::horizontal().width(Length::Fill));
+        .push(container(title).width(Length::Fill));
     let padding = [sp.space_xs, sp.space_s, sp.space_xxs, sp.space_s];
     let col: Element<'_, Message> = if app.heading_wraps() {
         column::with_capacity(2)
@@ -200,7 +200,7 @@ pub fn topbar(app: &App) -> Element<'_, Message> {
             .padding(padding)
             .push(head)
             .push(
-                row::with_capacity(4)
+                row::with_capacity(5)
                     .spacing(sp.space_xxs)
                     .align_y(Alignment::Center)
                     .push(widget::space::horizontal().width(Length::Fill))
@@ -219,18 +219,32 @@ pub fn topbar(app: &App) -> Element<'_, Message> {
         .into()
 }
 
-/// The right end of the header: search and New.
-pub fn header_end(app: &App) -> Vec<Element<'_, Message>> {
+/// "+ New" in the heading's row, the plus alone where the word has no room.
+fn new_button<'a>(app: &'a App) -> Element<'a, Message> {
     let new = app
         .can_start_new()
         .then_some(Message::Menu(MenuAction::NewEvent));
-    vec![
-        search::magnifier(fl!("search-tip"), Message::Menu(MenuAction::Find)),
-        button::standard(fl!("new"))
-            .leading_icon(icon::from_name("list-add-symbolic").size(16))
+    let plus = icon::from_name("list-add-symbolic").size(16);
+    if app.new_is_compact() {
+        button::icon(plus)
+            .class(theme::Button::Standard)
+            .tooltip(fl!("new-tip"))
             .on_press_maybe(new)
-            .into(),
-    ]
+            .into()
+    } else {
+        button::standard(fl!("new"))
+            .leading_icon(plus)
+            .on_press_maybe(new)
+            .into()
+    }
+}
+
+/// The right end of the header: search.
+pub fn header_end(_app: &App) -> Vec<Element<'_, Message>> {
+    vec![search::magnifier(
+        fl!("search-tip"),
+        Message::Menu(MenuAction::Find),
+    )]
 }
 
 /// A spinner while something is still being read.

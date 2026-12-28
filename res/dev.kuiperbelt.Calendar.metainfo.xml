@@ -79,6 +79,13 @@
   </provides>
 
   <releases>
+    <release version="0.1.2" date="2026-12-28">
+      <description>
+        <ul>
+          <li>+ New is over the calendar now, beside Today</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-28">
       <description>
         <p>A new application ID and icon. Your settings come along.</p>

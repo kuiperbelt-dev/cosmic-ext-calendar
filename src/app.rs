@@ -66,10 +66,14 @@ mod writing;
 const NARROW_W: f32 = 600.0;
 /// Narrower than this, the header bar has no room for the view switch.
 const SWITCH_W: f32 = 720.0;
-/// What the heading over the grid needs to hold its buttons on one line.
-const HEADING_W: f32 = 580.0;
-/// Narrower than this, the heading's buttons go on their own line also in the other views.
-const SHORT_HEADING_W: f32 = 440.0;
+/// What the heading over the grid needs to hold its buttons, New as the plus alone, on one line: with the
+/// large heading of the Day view and of the others, then with the small ones of a narrow window.
+const HEADING_W: f32 = 760.0;
+const SHORT_HEADING_W: f32 = 560.0;
+const NARROW_HEADING_W: f32 = 580.0;
+const NARROW_SHORT_HEADING_W: f32 = 450.0;
+/// What New's word adds to that row.
+const NEW_WORD_W: f32 = 50.0;
 /// The narrowest view that a drawer beside it may leave.
 const BESIDE_DRAWER_MIN: f32 = 648.0;
 /// The narrowest calendar the sidebar stays beside while a drawer is beside them.
@@ -304,7 +308,13 @@ impl App {
 
     /// True when the heading's buttons go on a line of their own.
     pub fn heading_wraps(&self) -> bool {
-        heading_wraps(self.main_width(), self.model.view)
+        self.main_width() < heading_room(self.model.view, self.narrow())
+    }
+
+    /// True when the heading's row has room for New's plus but not its word. A line of its own has room.
+    pub fn new_is_compact(&self) -> bool {
+        let room = heading_room(self.model.view, self.narrow());
+        (room..room + NEW_WORD_W).contains(&self.main_width())
     }
 
     /// False while there are no calendars to reach. This computer's own takes events on the first screen too.
@@ -609,10 +619,15 @@ impl App {
     }
 }
 
-/// Whether a calendar `main` wide has no room for Today and the arrows beside its heading. The Day view's
+/// The narrowest calendar whose heading, New's plus, Today and the arrows fit on one line. The Day view's
 /// heading is the long one.
-fn heading_wraps(main: f32, view: ViewKind) -> bool {
-    main < SHORT_HEADING_W || (view == ViewKind::Day && main < HEADING_W)
+fn heading_room(view: ViewKind, narrow: bool) -> f32 {
+    match (view == ViewKind::Day, narrow) {
+        (true, false) => HEADING_W,
+        (false, false) => SHORT_HEADING_W,
+        (true, true) => NARROW_HEADING_W,
+        (false, true) => NARROW_SHORT_HEADING_W,
+    }
 }
 
 /// Whether a window `width` wide has room for the sidebar, with a drawer open or not.

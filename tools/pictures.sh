@@ -93,7 +93,7 @@ for scene in $SCENES; do
         invitations) click 75 71 1.2 ;;
         search) vin "chord ctrl+4" "wait 0.8" "chord ctrl+f" "wait 0.8" "text stand" "wait 1.5" ;;
         settings) vin "chord ctrl+comma" "wait 1.2" ;;
-        colors) vin "move 100 297" "wait 0.3" "rightclick" "wait 1" ;;
+        colors) vin "move 100 316" "wait 0.3" "rightclick" "wait 1" ;;
         signed-out)
             "$GUI_REPO/tools/test-eds.sh" ctl "$RIG" attention true > /dev/null
             wait_for "$WORK/app.log" "1 not working" 30 || gdie "the sign-out was not noticed"

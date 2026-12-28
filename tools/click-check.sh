@@ -60,11 +60,11 @@ scenario() { # starts a fresh rig and app
 stored() { grep -rqE -- "$1" "$RIG/data/evolution/calendar"; }
 # A new event titled $1, in the editor.
 new_event() {
-    click "$NEW_X" 23
+    click "$NEW_X" 81
     sleep 0.6
     vin "text $1" "wait 0.3" "chord ctrl+enter" "wait 0.8"
 }
-NEW_X=1063
+NEW_X=951
 
 click() { vin "move $1 $2" "wait 0.25" "down" "wait 0.1" "up" "wait 0.4"; }
 # drag X0 Y0 X1 Y1: press, a first small move, then the rest in steps, release
@@ -161,7 +161,7 @@ check "editing renames the event and keeps its time" has 2027-03-09 2027-03-10 "
 
 # ---------------------------------------------------------------- new event
 scenario
-click 1063 23   # New
+click "$NEW_X" 81   # New
 sleep 0.8
 shotas editor-new
 vin "text lunch" "wait 0.3" "key enter" "wait 0.5"
@@ -383,7 +383,7 @@ new_as_typed() {
     app_start "$WORK/app.log"
     wait_for "$WORK/app.log" "local events|first events shown" 30 || gdie "the app did not start"
     sleep 3
-    click "$NEW_X" 23
+    click "$NEW_X" 81
     sleep 0.6
     vin "text gym friday 4pm" "wait 0.5" "key enter" "wait 2"
 }

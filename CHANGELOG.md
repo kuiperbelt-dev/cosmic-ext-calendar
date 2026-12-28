@@ -1,5 +1,9 @@
 # Calendar changelog
 
+## 0.1.2 (2026-12-28)
+
+- **+ New** is over the calendar now, beside **Today**.
+
 ## 0.1.1 (2026-12-28)
 
 - A new application ID, `dev.kuiperbelt.Calendar`, and a new icon. Your settings, pin and applet stay.
