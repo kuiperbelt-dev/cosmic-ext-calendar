@@ -11,9 +11,7 @@ impl App {
             Message::Tick => {
                 // The clock format may have been changed in COSMIC Settings since.
                 self.clock24 = clock::from_env();
-                let alerts = self.check_alerts_again(
-                    self.core.window.show_context && self.drawer == Drawer::Settings,
-                );
+                let alerts = self.check_alerts_again(self.drawer == Some(Drawer::Settings));
                 self.ask_google(false);
                 // A change of the computer's zone moves the clock, places new events there and
                 // reads the days again.
@@ -41,7 +39,7 @@ impl App {
             }
             Message::ListClosed => self.escape_used = true,
             Message::Escape if std::mem::take(&mut self.escape_used) => {}
-            Message::Escape => return self.on_escape(),
+            Message::Escape => return self.escape(true),
             Message::Key {
                 key,
                 physical,
@@ -85,11 +83,16 @@ impl App {
                 return self.set_view(ViewKind::Month);
             }
             Message::PickDay(d) => {
-                self.narrow_sidebar = false;
+                // Over the calendar, the sidebar took the hour grid's place, and a new grid starts at midnight.
+                let covered = self.narrow() && std::mem::replace(&mut self.narrow_sidebar, false);
                 self.navigate(|m| m.go_to(d));
+                if covered {
+                    return self.scroll_to_hours();
+                }
             }
             Message::ToggleCalendar(uid) => self.toggle_calendar(uid),
             Message::Select(key) => {
+                self.event_menu = None;
                 self.task_focus = None;
                 self.task_selected = None;
                 self.task_menu = None;
@@ -99,6 +102,7 @@ impl App {
                 self.model.selected = key;
             }
             Message::Press(key) => {
+                self.event_menu = None;
                 self.task_focus = None;
                 self.task_selected = None;
                 self.task_menu = None;
@@ -127,13 +131,31 @@ impl App {
                 }
                 return self.release();
             }
-            Message::Scrolled(y) => return self.scrolled(y),
+            Message::Scrolled(y, height) => {
+                self.scroll_h = height;
+                return self.scrolled(y);
+            }
             Message::NewEvent => return self.open_quick(),
             Message::Quick(m) => return self.on_quick(m),
             Message::TaskWritten(done) => return self.on_task_written(done),
             Message::Task(m) => return self.on_task(m),
             Message::KeptChanged => self.follow_series(),
+            Message::EventMenu(key) => {
+                if let Some(key) = &key {
+                    self.model.selected = None;
+                    self.task_focus = None;
+                    self.task_selected = None;
+                    self.task_menu = None;
+                    self.focus = Some(key.clone());
+                }
+                self.event_menu = key;
+            }
+            Message::DuplicateSelected => {
+                self.event_menu = None;
+                return self.duplicate();
+            }
             Message::EditSelected => {
+                self.event_menu = None;
                 if let Some(e) = self.acting_entry()
                     && !self.blocked()
                     && !self.model.is_read_only(&e.key.source)
@@ -143,6 +165,7 @@ impl App {
                 }
             }
             Message::DeleteSelected => {
+                self.event_menu = None;
                 // A task in hand goes before an event left selected under it.
                 if let Some((key, _)) = self.task_focus.clone() {
                     return self.delete_task(&key);
@@ -171,8 +194,22 @@ impl App {
                     self.form_edit(|f| f.set_all_day(on));
                 }
             }
-            Message::FormStartTime(v) => self.form_start_edit(|f| f.start_time = v),
+            Message::FormStartTime(v) => {
+                if let Some(ed) = &mut self.editor {
+                    ed.type_start(v);
+                }
+            }
+            Message::FormStartTimeLeft => {
+                if let Some(ed) = &mut self.editor {
+                    ed.settle_start();
+                }
+            }
             Message::FormEndTime(v) => self.form_edit(|f| f.end_time = v),
+            Message::SetNewAlert(i) => {
+                let before = alert_choices().get(i).copied().flatten();
+                let minutes = before.and_then(|d| u32::try_from(d.num_minutes()).ok());
+                self.change_settings(|c| c.new_alert = minutes);
+            }
             Message::FormRepeat(i) => self.repeat_chosen(i),
             Message::FormCustom(m) => self.on_custom(m),
             Message::FormAlert(m) => self.on_alert(m),
@@ -190,8 +227,10 @@ impl App {
             Message::PickerKey(action) => return self.picker_key(action),
             Message::SlotPress { day, quarter } => self.press_slot(day, quarter),
             Message::AllDayPress(day) => return self.press_all_day(day),
+            Message::NewOnDay(day) => return self.new_on_day(day),
             Message::Undo => return self.undo_change(),
             Message::UndoHide => self.hide_undo(),
+            Message::ShowAdded(day) => return self.show_added(day),
             Message::UndoExpired(n) => self.undo_expired(n),
             Message::CloseRequested => return self.quit(),
             Message::QuitNow => delete::leave(),
@@ -236,10 +275,12 @@ impl App {
                 self.close_search();
                 return self.restore_scroll();
             }
+            Message::ZoneOpen(open) => return self.open_zone_search(open),
             Message::ZoneQuery(q) => self.zone_query = q,
             // An empty name is "None".
             Message::ZonePicked(name) => {
                 self.zone_query.clear();
+                self.zone_open = false;
                 self.change_settings(|c| {
                     c.show_second_zone = !name.is_empty();
                     c.second_zone = name;
@@ -247,7 +288,7 @@ impl App {
             }
             Message::ShowSecondZone(on) => self.show_second_zone(on),
             Message::UseThisComputer => return self.use_this_computer(),
-            Message::CloseDrawer => return self.show_drawer(false),
+            Message::CloseDrawer => self.drawer = None,
             Message::TryAgain => self.read_again(),
             Message::Accounts(list) => {
                 if self.accounts.set(list) {

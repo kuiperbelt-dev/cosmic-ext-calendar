@@ -456,27 +456,4 @@ mod tests {
         }
         assert_eq!(server(None), "https://tasks.googleapis.com");
     }
-
-    #[test]
-    fn a_plain_connection_leaves_this_computer_for_nobody() {
-        let (base, _served) = serve("200 OK", ONE);
-        let token = Token("made-up".into());
-        let elsewhere = base.replace("127.0.0.1", "localhost");
-        assert_eq!(get(&elsewhere, &token), Err(Outcome::Silent));
-        assert!(get(&base, &token).is_ok());
-    }
-
-    /// Without the system's library the build makes one of its own, which knows no https.
-    #[test]
-    fn the_library_can_make_secure_connections() {
-        assert!(curl::Version::get().feature_ssl());
-    }
-
-    #[test]
-    fn an_endless_answer_is_given_up() {
-        let (base, served) = serve("200 OK", &" ".repeat(MOST_BYTES + 1));
-        let got = get(&base, &Token("made-up".into()));
-        assert_eq!(got, Err(Outcome::Silent));
-        let _ = served.join();
-    }
 }

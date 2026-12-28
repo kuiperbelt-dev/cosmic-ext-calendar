@@ -9,31 +9,55 @@ use reminders_core::Extras;
 use reminders_core::extras::Stamp;
 use reminders_core::settings::Settings;
 
-const LISTASTIC_ID: &str = "io.github.prestonbrown.cosmic_ext_listastic";
+/// Listastic's ID, which its data folder is named after. Up to Listastic 0.1.1 that was
+/// [`eds_calendar::alerts::EXTRAS_DIR`].
+const LISTASTIC_ID: &str = "dev.kuiperbelt.Listastic";
 
-/// Listastic's data folder: next to the folder its local lists are in, which `LISTASTIC_DATA_DIR` names.
-fn dir() -> Option<PathBuf> {
-    if let Some(lists) = std::env::var_os("LISTASTIC_DATA_DIR") {
-        return Path::new(&lists).parent().map(Path::to_path_buf);
-    }
+/// The data home.
+fn data_home() -> Option<PathBuf> {
     std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .map(|base| base.join(LISTASTIC_ID))
 }
 
-fn read(name: &str) -> String {
-    dir()
-        .and_then(|d| std::fs::read_to_string(d.join(name)).ok())
-        .unwrap_or_default()
+/// The folder next to the one of Listastic's local lists, when `LISTASTIC_DATA_DIR` names that.
+fn named() -> Option<PathBuf> {
+    let lists = std::env::var_os("LISTASTIC_DATA_DIR")?;
+    Path::new(&lists).parent().map(Path::to_path_buf)
+}
+
+/// The file of Listastic's settings that was written last, of the folders of its two IDs: an installed
+/// Listastic of either release is followed.
+fn settings_text(data_home: &Path) -> String {
+    let written = |id: &str| {
+        let path = data_home.join(id).join("settings.txt");
+        let at = std::fs::metadata(&path).ok()?.modified().ok()?;
+        Some((at, std::fs::read_to_string(path).ok()?))
+    };
+    let both = (
+        written(LISTASTIC_ID),
+        written(eds_calendar::alerts::EXTRAS_DIR),
+    );
+    match both {
+        (Some(new), Some(old)) => Some(if old.0 > new.0 { old.1 } else { new.1 }),
+        (new, old) => new.or(old).map(|(_, text)| text),
+    }
+    .unwrap_or_default()
 }
 
 pub fn settings() -> Settings {
-    Settings::from_text(&read("settings.txt"))
+    let text = match named() {
+        Some(dir) => std::fs::read_to_string(dir.join("settings.txt")).unwrap_or_default(),
+        None => data_home().map(|d| settings_text(&d)).unwrap_or_default(),
+    };
+    Settings::from_text(&text)
 }
 
+/// The kept fields are in the folder of the earlier ID for every release of both apps.
 fn extras_path() -> Option<PathBuf> {
-    dir().map(|d| d.join("eds-extras.txt"))
+    named()
+        .or_else(|| data_home().map(|d| d.join(eds_calendar::alerts::EXTRAS_DIR)))
+        .map(|d| d.join("eds-extras.txt"))
 }
 
 pub fn extras() -> Extras {
@@ -82,4 +106,33 @@ pub fn watch() -> Subscription<()> {
             }
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_settings_of_listastic_are_those_written_last_under_either_id() {
+        let home = tempfile::tempdir().unwrap();
+        assert_eq!(settings_text(home.path()), "");
+        let put = |id: &str, text: &str, seconds: u64| {
+            let folder = home.path().join(id);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("settings.txt"), text).unwrap();
+            std::fs::File::options()
+                .write(true)
+                .open(folder.join("settings.txt"))
+                .unwrap()
+                .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds))
+                .unwrap();
+        };
+        put("io.github.prestonbrown.cosmic_ext_listastic", "old", 100);
+        assert_eq!(settings_text(home.path()), "old");
+        put("dev.kuiperbelt.Listastic", "new", 200);
+        assert_eq!(settings_text(home.path()), "new");
+        // An earlier Listastic is used again.
+        put("io.github.prestonbrown.cosmic_ext_listastic", "back", 300);
+        assert_eq!(settings_text(home.path()), "back");
+    }
 }

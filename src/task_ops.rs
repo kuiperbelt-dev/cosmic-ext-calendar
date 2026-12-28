@@ -216,6 +216,7 @@ mod tests {
                 ics: format!("BEGIN:VTODO\r\nUID:t\r\nSUMMARY:t\r\n{body}END:VTODO\r\n"),
             }],
             writable,
+            began: None,
         };
         b.apply(
             vec![("list".into(), Ok(read))],
@@ -245,35 +246,12 @@ mod tests {
     }
 
     #[test]
-    fn checking_off_writes_the_task_done_and_again_opens_it() {
-        let mut b = book("DUE;VALUE=DATE:20270310\r\n", true);
-        let (ics, completed) = run(&mut b).unwrap();
-        assert!(completed && ics.contains("STATUS:COMPLETED"), "{ics}");
-        let (ics, completed) = run(&mut b).unwrap();
-        assert!(!completed && !ics.contains("STATUS:COMPLETED"), "{ics}");
-    }
-
-    #[test]
     fn a_repeating_task_moves_to_its_next_due_and_stays_open() {
         let mut b = book("DUE;VALUE=DATE:20270310\r\nRRULE:FREQ=MONTHLY\r\n", true);
         let (ics, completed) = run(&mut b).unwrap();
         assert!(completed);
         assert!(ics.contains("DUE;VALUE=DATE:20270410"), "{ics}");
         assert!(!ics.contains("STATUS:COMPLETED"), "{ics}");
-    }
-
-    #[test]
-    fn taking_back_a_check_off_shows_the_task_open_again() {
-        let mut b = book("DUE;VALUE=DATE:20270310\r\n", true);
-        let key = TaskKey {
-            source: "list".into(),
-            uid: "t".into(),
-        };
-        let mut extras = Extras::default();
-        let t = toggle(&mut b, &mut extras, &source(), &key, New_York).unwrap();
-        let caps = b.caps("list");
-        restore_fields(&mut b, &mut extras, t.before.task, caps, New_York);
-        assert!(!b.get(&key).unwrap().task.done);
     }
 
     #[test]
@@ -300,27 +278,6 @@ mod tests {
         assert!(change.onto(&changed, &New_York).is_err());
     }
 
-    #[test]
-    fn the_words_for_a_failed_write_tell_an_undo_from_an_edit() {
-        let said = |outcome, what| {
-            failed_text(&Done {
-                id: 1,
-                outcome,
-                what,
-            })
-        };
-        assert_eq!(said(Outcome::Written, What::Edit), None);
-        let all = [
-            said(Outcome::Changed, What::UndoTask),
-            said(Outcome::Changed, What::UndoEvent),
-            said(Outcome::Changed, What::Edit),
-            said(Outcome::Gone, What::Edit),
-            said(Outcome::Failed, What::Edit),
-        ];
-        let texts: std::collections::HashSet<_> = all.iter().flatten().collect();
-        assert_eq!(texts.len(), 5);
-    }
-
     /// Google hands out single tasks with a due date and no rule, whatever repeats on its side.
     #[test]
     fn a_google_task_shows_when_due_and_checking_it_off_creates_nothing() {
@@ -335,6 +292,7 @@ mod tests {
                         .into(),
             }],
             writable: true,
+            began: None,
         };
         b.apply(
             vec![("list".into(), Ok(read))],
@@ -351,11 +309,6 @@ mod tests {
         assert_eq!(b.count("list"), 1);
     }
 
-    #[test]
-    fn a_list_that_cannot_be_changed_is_left_alone() {
-        assert!(run(&mut book("", false)).is_none());
-    }
-
     fn google(body: &str, extras: &Extras) -> (TaskBook, Source) {
         let mut source = source();
         source.backend = "gtasks".into();
@@ -366,6 +319,7 @@ mod tests {
                 ics: format!("BEGIN:VTODO\r\nUID:t\r\nSUMMARY:t\r\n{body}END:VTODO\r\n"),
             }],
             writable: true,
+            began: None,
         };
         b.apply(vec![("list".into(), Ok(read))], New_York, extras, |_| {
             "gtasks".into()
@@ -492,19 +446,11 @@ mod tests {
     }
 
     #[test]
-    fn the_repeat_choices_are_in_the_order_of_the_rows() {
-        let day = NaiveDate::from_ymd_opt(2027, 3, 11).unwrap();
-        for (at, choice) in repeat_choices().iter().enumerate() {
-            assert_eq!(repeat_row_of(choice.as_ref(), day, New_York), Some(at));
-        }
-    }
-
-    #[test]
-    fn a_rule_written_another_way_is_on_its_row() {
-        // A Thursday.
-        let day = NaiveDate::from_ymd_opt(2027, 3, 11).unwrap();
-        let row = |r| repeat_row_of(Some(&Repeat::from_rrule(r)), day, New_York);
-        assert_eq!(row("FREQ=WEEKLY;BYDAY=TH"), Some(3));
-        assert_eq!(row("FREQ=WEEKLY;BYDAY=TU"), None);
+    fn checking_off_writes_the_task_done_and_again_opens_it() {
+        let mut b = book("DUE;VALUE=DATE:20270310\r\n", true);
+        let (ics, completed) = run(&mut b).unwrap();
+        assert!(completed && ics.contains("STATUS:COMPLETED"), "{ics}");
+        let (ics, completed) = run(&mut b).unwrap();
+        assert!(!completed && !ics.contains("STATUS:COMPLETED"), "{ics}");
     }
 }

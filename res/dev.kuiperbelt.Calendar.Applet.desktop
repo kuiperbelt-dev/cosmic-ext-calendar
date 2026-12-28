@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Calendar
+Comment=Panel clock with a month, and today's and tomorrow's events
+Exec=cosmic-ext-calendar-applet
+Icon=dev.kuiperbelt.Calendar
+Terminal=false
+Categories=COSMIC;
+NoDisplay=true
+StartupNotify=true
+X-CosmicApplet=true
+X-CosmicHoverPopup=Auto
+X-OverflowPriority=10

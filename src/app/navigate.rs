@@ -1,6 +1,7 @@
 //! Moving between views and days, and the actions of the menus and keys.
 
 use calendar_core::{Model, ViewKind, locale};
+use chrono::NaiveDate;
 use cosmic::Application;
 use cosmic::app::Task;
 use cosmic::iced::widget::scrollable::AbsoluteOffset;
@@ -9,6 +10,7 @@ use super::{
     App, Drawer, HourF32, MenuAction, Message, OPEN_HOUR, Surroundings, log, scroll_later,
     view_model,
 };
+use crate::editing::{Back, Change};
 use crate::settings::Config;
 use crate::view;
 
@@ -34,6 +36,7 @@ impl App {
     pub(super) fn scrolled(&mut self, y: f32) -> Task<Message> {
         let now = Surroundings {
             narrow: self.narrow(),
+            sidebar: self.sidebar_shown(),
             error: self.error.is_some(),
             unread: self.model.any_failed(),
             sign_in_bars: view::accounts::bars(self).len(),
@@ -61,11 +64,35 @@ impl App {
         scroll_later(hour * view::grid::HOUR_H)
     }
 
+    /// The day of something new, when the view does not have it on show. Year draws no events.
+    pub(super) fn off_view(&self, day: NaiveDate) -> Option<NaiveDate> {
+        let (first, last) = self.model.visible_days();
+        (self.model.view == ViewKind::Year || day < first || day > last).then_some(day)
+    }
+
+    /// Goes to `day`, where something was just added. The bar stays, for its Undo.
+    pub(super) fn show_added(&mut self, day: NaiveDate) -> Task<Message> {
+        if let Some(u) = &mut self.undo
+            && matches!(u.change, Change::Added(_))
+        {
+            u.change = Change::Added(None);
+            if matches!(u.back, Back::Nothing) {
+                self.undo = None;
+            }
+        }
+        if self.model.view == ViewKind::Year {
+            return self.update(Message::OpenDay(day));
+        }
+        self.navigate(|m| m.go_to(day));
+        self.scroll_to_hours()
+    }
+
     pub(super) fn set_view(&mut self, kind: ViewKind) -> Task<Message> {
         if self.model.view == kind {
             return Task::none();
         }
         self.model.view = kind;
+        self.came_from = None;
         self.model.selected = None;
         self.task_selected = None;
         self.task_menu = None;
@@ -76,33 +103,46 @@ impl App {
         self.scroll_to_hours()
     }
 
-    /// Moves the Year view's day by `days`; the other views have no day cursor.
+    /// True in the views whose arrow keys walk the days.
+    fn has_day_cursor(&self) -> bool {
+        matches!(self.model.view, ViewKind::Month | ViewKind::Year)
+    }
+
+    /// Moves the day of Month or Year by `days`.
     pub(super) fn move_cursor(&mut self, days: i64) -> Task<Message> {
-        if self.model.view == ViewKind::Year && !self.blocked() {
+        if self.has_day_cursor() && !self.blocked() {
+            // Enter then opens the day, not the event that had the keyboard.
+            self.focus = None;
+            self.task_focus = None;
             let to = self.model.anchor + chrono::Duration::days(days);
             self.navigate(|m| m.go_to(to));
         }
         Task::none()
     }
 
-    /// Shows or hides the drawer. That rebuilds the view under it, so the hour grid is put back where it was.
-    pub(super) fn show_drawer(&mut self, shown: bool) -> Task<Message> {
-        self.core.set_show_context(shown);
-        self.restore_scroll()
+    pub(super) fn open_zone_search(&mut self, open: bool) -> Task<Message> {
+        self.zone_open = open;
+        self.zone_query.clear();
+        if open {
+            cosmic::widget::text_input::focus(view::settings::ZONE_FIELD.clone())
+        } else {
+            Task::none()
+        }
     }
 
     pub(super) fn open_drawer(&mut self, drawer: Drawer) -> Task<Message> {
-        self.drawer = drawer;
-        let check = match drawer {
+        self.drawer = Some(drawer);
+        self.zone_open = false;
+        match drawer {
             Drawer::Settings => self.check_alerts(),
             _ => Task::none(),
-        };
-        Task::batch([self.show_drawer(true), check])
+        }
     }
 
     fn toggle_drawer(&mut self, drawer: Drawer) -> Task<Message> {
-        if self.core.window.show_context && self.drawer == drawer {
-            self.show_drawer(false)
+        if self.drawer == Some(drawer) {
+            self.drawer = None;
+            Task::none()
         } else {
             self.open_drawer(drawer)
         }
@@ -123,6 +163,7 @@ impl App {
         let changed = start != self.model.week_start;
         self.model.week_start = start;
         self.model.set_hidden(c.hidden.clone());
+        self.model.set_last_calendar(&c.last_calendar);
         self.model.tasks.show = c.show_tasks;
         self.model.tasks.show_completed = c.show_completed;
         if changed {
@@ -137,6 +178,7 @@ impl App {
 
     pub(super) fn navigate(&mut self, f: impl FnOnce(&mut Model)) {
         f(&mut self.model);
+        self.came_from = None;
         self.model.selected = None;
         self.task_selected = None;
         self.read(false);
@@ -180,7 +222,8 @@ impl App {
             MenuAction::FocusNext => self.step_focus(1),
             MenuAction::FocusPrevious => self.step_focus(-1),
             MenuAction::OpenFocused => {
-                if self.model.view == ViewKind::Year && !self.blocked() {
+                let on_day = self.focus.is_none() && self.model.selected.is_none();
+                if self.has_day_cursor() && on_day && !self.blocked() {
                     return self.update(Message::OpenDay(self.model.anchor));
                 }
                 if !self.blocked() && self.model.selected.is_none() && self.focus.is_some() {
@@ -191,9 +234,18 @@ impl App {
             }
             MenuAction::EditSelected => self.update(Message::EditSelected),
             MenuAction::DeleteSelected => self.update(Message::DeleteSelected),
+            // Hidden for the drawer's sake: asking for it closes the drawer.
+            MenuAction::ToggleSidebar if self.sidebar_wanted() && !self.sidebar_shown() => {
+                self.drawer = None;
+                Task::none()
+            }
             MenuAction::ToggleSidebar if self.narrow() => {
                 self.narrow_sidebar = !self.narrow_sidebar;
-                Task::none()
+                if self.narrow_sidebar {
+                    Task::none()
+                } else {
+                    self.restore_scroll()
+                }
             }
             MenuAction::ToggleSidebar => {
                 let open = !self.config.sidebar_open;
@@ -221,7 +273,8 @@ impl App {
             MenuAction::SecondZone => {
                 // With no zone chosen yet there is nothing to show: ask for one.
                 if self.config.second_zone.is_empty() {
-                    return self.open_drawer(Drawer::Settings);
+                    let open = self.open_drawer(Drawer::Settings);
+                    return Task::batch([open, self.open_zone_search(true)]);
                 }
                 let on = !self.config.show_second_zone;
                 self.show_second_zone(on);

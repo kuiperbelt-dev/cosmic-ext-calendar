@@ -5,12 +5,47 @@ use cosmic::widget::{self, button};
 use cosmic::{Element, theme};
 use eds_calendar::alerts::{Alerter, PACKAGE, Service, Status};
 
-use crate::app::{App, Message};
+use super::options::before_words;
+use crate::app::{App, Message, alert_choices};
 use crate::fl;
 
+/// The alert a new event starts with.
+fn new_events(app: &App) -> Element<'_, Message> {
+    let alert = app.new_alert();
+    let choices = alert_choices();
+    let at = choices.iter().position(|c| *c == alert);
+    let names = choices
+        .iter()
+        .map(|c| match c {
+            None => fl!("alert-none"),
+            Some(before) => before_words(*before, false, app.clock24),
+        })
+        .collect::<Vec<_>>();
+    widget::settings::item(
+        fl!("settings-new-alert"),
+        widget::dropdown(names, at, Message::SetNewAlert),
+    )
+    .into()
+}
+
+/// Opens the page the alert service's package is downloaded from.
+pub fn download<'a>() -> Element<'a, Message> {
+    let page = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest");
+    button::standard(fl!("alerts-download"))
+        .on_press(Message::OpenUrl(page.to_string()))
+        .into()
+}
+
 pub fn section(app: &App) -> Element<'_, Message> {
-    let section = widget::settings::section().title(fl!("settings-alerts"));
-    let package = || fl!("alerts-missing", package = PACKAGE);
+    let section = widget::settings::section()
+        .title(fl!("settings-alerts"))
+        .add(new_events(app));
+    let package = || {
+        widget::column::with_capacity(2)
+            .spacing(theme::spacing().space_xxs)
+            .push(widget::text::body(fl!("alerts-missing", package = PACKAGE)).width(Length::Fill))
+            .push(download())
+    };
     let at = match app.alerts.alerter {
         Alerter::Cosmic => 0,
         Alerter::Evolution => 1,
@@ -23,7 +58,7 @@ pub fn section(app: &App) -> Element<'_, Message> {
         }
         // Without the service there is nothing to choose, unless the choice is Evolution.
         Some(Service::Missing) | None if app.alerts.alerter == Alerter::Cosmic => {
-            return section.add(widget::text::body(package())).into();
+            return section.add(package()).into();
         }
         _ if app.alerts.starting && app.alerts.alerter == Alerter::Evolution => {
             Some(fl!("alerts-starting"))

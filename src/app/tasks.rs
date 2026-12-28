@@ -260,8 +260,11 @@ impl App {
         self.next_write += 1;
         self.error = None;
         self.task_waiting.push(id);
+        let lists = steps.iter().map(|s| s.list().to_string()).collect();
+        self.model.tasks.writing(id, lists);
         if self.task_jobs.send(Job { id, steps }).is_err() {
             self.task_waiting.pop();
+            self.model.tasks.wrote(id);
             self.error = Some(fl!("write-failed"));
         }
         id
@@ -277,6 +280,11 @@ impl App {
 
     pub(super) fn on_task_written(&mut self, done: Done) -> AppTask<Message> {
         self.task_waiting.retain(|w| *w != done.id);
+        let written = self.model.tasks.wrote(done.id);
+        // As after a write of the event worker, reads of events sent before this are of no use.
+        if written.iter().any(|list| !self.is_task_list(list)) {
+            self.model.drop_older();
+        }
         if let Some(text) = crate::task_ops::failed_text(&done) {
             if matches!(&self.undo, Some(u) if matches!(u.back, Back::Steps { job, .. } if job == done.id))
             {

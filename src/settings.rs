@@ -28,6 +28,10 @@ pub struct Config {
     pub show_completed: bool,
     /// The accounts, by EDS source UID, whose tasks Google is asked about.
     pub google_tasks: Vec<String>,
+    /// The calendar a new event was last added to, by source UID.
+    pub last_calendar: String,
+    /// The alert a new timed event starts with, in minutes before it; None for no alert.
+    pub new_alert: Option<u32>,
 }
 
 impl Default for Config {
@@ -44,6 +48,8 @@ impl Default for Config {
             show_tasks: true,
             show_completed: true,
             google_tasks: Vec::new(),
+            last_calendar: String::new(),
+            new_alert: Some(15),
         }
     }
 }
@@ -80,7 +86,9 @@ impl Config {
             colors,
             show_tasks,
             show_completed,
-            google_tasks
+            google_tasks,
+            last_calendar,
+            new_alert
         );
         Ok(())
     }
@@ -121,6 +129,8 @@ mod tests {
             c.show_tasks = false;
             c.show_completed = false;
             c.google_tasks = vec!["acct".into()];
+            c.last_calendar = "work".into();
+            c.new_alert = None;
         })
         .unwrap();
         let read = |h: cosmic_config::Config| Config::get_entry(&h).unwrap_or_else(|(_, c)| c);
@@ -136,6 +146,8 @@ mod tests {
         assert!(!after.show_tasks);
         assert!(!after.show_completed);
         assert_eq!(after.google_tasks, ["acct"]);
+        assert_eq!(after.last_calendar, "work");
+        assert_eq!(after.new_alert, None);
 
         c.change(Some(&handle), |c| c.local_only = false).unwrap();
         assert!(!read(store().unwrap()).local_only);

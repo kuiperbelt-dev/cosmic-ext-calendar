@@ -1,16 +1,15 @@
 //! The header bar, the top bar over the grid, the sidebar with its mini month, and settings.
 
-use account_bar::slots;
 use calendar_core::{Model, ViewKind, accounts, range};
 use std::time::Instant;
 
 use chrono::{Datelike, NaiveDate};
-use cosmic::iced::core::text::Wrapping;
 use cosmic::iced::widget::container::Style;
 use cosmic::iced::{Alignment, Background, Border, Length};
 use cosmic::widget::menu::{Item, ItemHeight, ItemWidth};
 use cosmic::widget::{self, button, column, container, icon, row, text};
 use cosmic::{Element, theme};
+use cosmic_ext_parts::{search, sidebar};
 use eds_calendar::Source;
 
 use super::style::{self, month_name, one_line, parse_hex, weekday_initial, weekday_short};
@@ -30,7 +29,6 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
         Item::Divider,
         Item::Button(fl!("menu-accounts"), None, MenuAction::Accounts),
         Item::Divider,
-        Item::Button(fl!("menu-close"), None, MenuAction::CloseWindow),
         Item::Button(fl!("menu-quit"), None, MenuAction::Quit),
     ];
     let acting = app.task_focus.is_some() || app.model.selected.is_some() || app.focus.is_some();
@@ -43,20 +41,31 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
     } else {
         Item::ButtonDisabled(fl!("delete"), None, MenuAction::DeleteSelected)
     };
-    let edit = vec![undo, Item::Divider, delete];
-    let view = vec![
+    let edit = vec![
+        undo,
+        Item::Divider,
         Item::Button(fl!("menu-search"), None, MenuAction::Find),
         Item::Divider,
+        delete,
+    ];
+    let shown = app.model.view;
+    let choice = |label, kind, action| Item::CheckBox(label, None, shown == kind, action);
+    let view = vec![
         Item::Button(fl!("menu-today"), None, MenuAction::Today),
         Item::Button(fl!("menu-previous"), None, MenuAction::Previous),
         Item::Button(fl!("menu-next"), None, MenuAction::Next),
         Item::Divider,
-        Item::Button(fl!("menu-day"), None, MenuAction::Day),
-        Item::Button(fl!("menu-week"), None, MenuAction::Week),
-        Item::Button(fl!("menu-month"), None, MenuAction::Month),
-        Item::Button(fl!("menu-year"), None, MenuAction::Year),
+        choice(fl!("menu-day"), ViewKind::Day, MenuAction::Day),
+        choice(fl!("menu-week"), ViewKind::Week, MenuAction::Week),
+        choice(fl!("menu-month"), ViewKind::Month, MenuAction::Month),
+        choice(fl!("menu-year"), ViewKind::Year, MenuAction::Year),
         Item::Divider,
-        Item::Button(fl!("menu-sidebar"), None, MenuAction::ToggleSidebar),
+        Item::CheckBox(
+            fl!("menu-sidebar"),
+            None,
+            app.sidebar_wanted(),
+            MenuAction::ToggleSidebar,
+        ),
         Item::CheckBox(
             fl!("menu-second-zone"),
             None,
@@ -75,6 +84,7 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
             app.config.show_completed,
             MenuAction::ShowCompleted,
         ),
+        Item::Divider,
         Item::Button(fl!("menu-focus-next"), None, MenuAction::FocusNext),
         Item::Button(fl!("menu-focus-previous"), None, MenuAction::FocusPrevious),
         Item::Button(fl!("menu-refresh"), None, MenuAction::Refresh),
@@ -161,23 +171,11 @@ pub fn topbar(app: &App) -> Element<'_, Message> {
     }
     // The sign has its place whether or not it is on show, so nothing moves when it comes or goes.
     title = title.push(loading_sign(app));
-    // Where the label does not fit beside the other buttons, the plus stands alone.
-    let new: Element<'_, Message> = if narrow || app.heading_tight() {
-        button::icon(icon::from_name("list-add-symbolic"))
-            .tooltip(fl!("new-event"))
-            .on_press(Message::NewEvent)
-            .into()
-    } else {
-        button::suggested(fl!("new-event"))
-            .leading_icon(icon::from_name("list-add-symbolic").size(16))
-            .on_press(Message::NewEvent)
-            .into()
-    };
+    // The first time there is nothing to show yet, and an empty week looks like an empty calendar.
+    if app.first_load() && app.loading_sign.shown(Instant::now()) && !narrow {
+        title = title.push(one_line(text::body(fl!("getting-calendars"))));
+    }
     let tools = [
-        button::icon(icon::from_name("system-search-symbolic"))
-            .tooltip(fl!("search-placeholder"))
-            .on_press(Message::Menu(MenuAction::Find))
-            .into(),
         button::standard(fl!("today"))
             .on_press(Message::Today)
             .into(),
@@ -190,37 +188,49 @@ pub fn topbar(app: &App) -> Element<'_, Message> {
             .on_press(Message::Go(1))
             .into(),
     ];
-    let head = row::with_capacity(7)
+    let head = row::with_capacity(5)
         .spacing(sp.space_xs)
         .align_y(Alignment::Center)
         .push(title)
         .push(widget::space::horizontal().width(Length::Fill));
     let padding = [sp.space_xs, sp.space_s, sp.space_xxs, sp.space_s];
-    if !app.heading_wraps() {
-        let head = head.push(new).extend(tools).padding(padding);
-        if !app.switch_below() {
-            return head.into();
-        }
-        return column::with_capacity(2)
+    let col: Element<'_, Message> = if app.heading_wraps() {
+        column::with_capacity(2)
+            .spacing(sp.space_xxs)
+            .padding(padding)
             .push(head)
-            .push(container(view_buttons(app)).padding([0, sp.space_s, sp.space_xxs, sp.space_s]))
-            .into();
+            .push(
+                row::with_capacity(4)
+                    .spacing(sp.space_xxs)
+                    .align_y(Alignment::Center)
+                    .push(widget::space::horizontal().width(Length::Fill))
+                    .extend(tools),
+            )
+            .into()
+    } else {
+        head.extend(tools).padding(padding).into()
+    };
+    if !app.switch_below() {
+        return col;
     }
-    let buttons = row::with_capacity(6)
-        .spacing(sp.space_xxs)
-        .align_y(Alignment::Center)
-        .push(new)
-        .push(widget::space::horizontal().width(Length::Fill))
-        .extend(tools);
-    let mut col = column::with_capacity(3)
-        .spacing(sp.space_xxs)
-        .padding(padding)
-        .push(head)
-        .push(buttons);
-    if app.switch_below() {
-        col = col.push(view_buttons(app));
-    }
-    col.into()
+    column::with_capacity(2)
+        .push(col)
+        .push(container(view_buttons(app)).padding([0, sp.space_s, sp.space_xxs, sp.space_s]))
+        .into()
+}
+
+/// The right end of the header: search and New.
+pub fn header_end(app: &App) -> Vec<Element<'_, Message>> {
+    let new = app
+        .can_start_new()
+        .then_some(Message::Menu(MenuAction::NewEvent));
+    vec![
+        search::magnifier(fl!("search-tip"), Message::Menu(MenuAction::Find)),
+        button::standard(fl!("new"))
+            .leading_icon(icon::from_name("list-add-symbolic").size(16))
+            .on_press_maybe(new)
+            .into(),
+    ]
 }
 
 /// A spinner while something is still being read.
@@ -274,79 +284,65 @@ fn dim(t: &cosmic::Theme) -> cosmic::iced::widget::text::Style {
 pub fn sidebar(app: &App) -> Element<'_, Message> {
     let sp = theme::spacing();
     let m = &app.model;
-    let mut col = column::with_capacity(16).spacing(sp.space_xxxs);
+    let mut rows: Vec<Element<'_, Message>> = Vec::with_capacity(16);
+    let waiting = m.pending_invitations(&app.invitations).len();
+    if waiting > 0 {
+        rows.push(
+            sidebar::row(fl!("invitations"), Message::ShowInvitations)
+                .icon("mail-message-new-symbolic")
+                .count(waiting)
+                .into(),
+        );
+    }
     let bars = super::accounts::bars(app);
     // Each account once, with its calendars and then its task lists under their own heading.
     for group in accounts::groups(m.sources(), &m.tasks) {
-        col = col.push(group_header(
+        rows.push(group_header(
             app,
             group.account,
             group.account_uid,
             app.accounts.link(group.account_uid, &bars),
         ));
         for s in group.calendars {
-            col = col.push(calendar_row(app, s));
+            rows.push(calendar_row(app, s));
         }
         if !group.task_lists.is_empty() {
-            col = col.push(container(text::caption(fl!("task-lists"))).padding([
-                sp.space_xxs,
-                sp.space_xs,
-                0,
-                sp.space_xs,
-            ]));
+            rows.push(sidebar::heading(fl!("task-lists")));
             for s in group.task_lists {
-                col = col.push(calendar_row(app, s));
+                rows.push(calendar_row(app, s));
             }
         }
     }
     if m.task_lists().next().is_some() {
-        col = col.push(
+        rows.push(
             container(
                 widget::toggler(app.config.show_tasks)
                     .label(fl!("show-tasks"))
                     .spacing(sp.space_xs)
                     .on_toggle(|_| Message::Menu(MenuAction::ShowTasks)),
             )
-            .padding([sp.space_xs, sp.space_xs]),
+            .padding([sp.space_xxs, sp.space_s])
+            .into(),
         );
     }
-    let waiting = m.pending_invitations(&app.invitations).len();
-    let invitations = (waiting > 0).then(|| {
-        let line = row::with_capacity(3)
-            .spacing(sp.space_xs)
-            .align_y(Alignment::Center)
-            .push(icon::from_name("mail-message-new-symbolic").size(16))
-            .push(text::body(fl!("invitations")).width(Length::Fill))
-            .push(text::caption_heading(waiting.to_string()));
-        button::custom(line)
-            .padding([sp.space_xxs, sp.space_xs])
-            .width(Length::Fill)
-            .class(theme::Button::ListItem([8.0; 4]))
-            .on_press(Message::ShowInvitations)
-            .into()
-    });
-    let list = widget::scrollable(col.padding([0.0, f32::from(sp.space_xxs), 0.0, 0.0]))
-        .id(super::reveal::SIDEBAR.clone())
-        .height(Length::Fill);
-    let rest = column::with_capacity(3)
+    let foot = column::with_capacity(2)
         .spacing(sp.space_xs)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .push(list)
+        .align_x(Alignment::Center)
         .push(
-            button::text(fl!("add-account"))
-                .leading_icon(icon::from_name("list-add-symbolic").size(16))
-                .on_press(Message::OpenAccounts),
+            sidebar::row(fl!("add-account"), Message::OpenAccounts).icon("avatar-default-symbolic"),
         )
         .push(mini_month(app));
-    // The invitations line has a fixed place, so the list keeps its scroll position when it comes and goes.
-    slots::under([invitations], sp.space_xs.into(), rest)
-        .padding([sp.space_xs, sp.space_xs, sp.space_xs, sp.space_xs])
-        .width(if app.narrow() {
-            Length::Fill
-        } else {
-            Length::Fixed(SIDEBAR_W)
-        })
+    let width = if app.narrow() {
+        Length::Fill
+    } else {
+        Length::Fixed(SIDEBAR_W)
+    };
+    let panel = sidebar::panel(rows, Some(foot.into()), Length::Fill, false);
+    // Named, so that the color menu's scrolling finds the panel's list.
+    container(panel)
+        .id(super::reveal::SIDEBAR.clone())
+        .padding(cosmic::iced::Padding::ZERO.bottom(sp.space_xxs))
+        .width(width)
         .height(Length::Fill)
         .into()
 }
@@ -377,40 +373,47 @@ fn group_header<'a>(
         col = col.push(button::link(fl!("sign-in")).on_press(Message::OpenAccounts));
     }
     container(col)
-        .padding([sp.space_xs, sp.space_xs, sp.space_xxxs, sp.space_xs])
+        .padding([sp.space_xxs, sp.space_s, 0, sp.space_s])
         .into()
 }
 
 fn calendar_row<'a>(app: &'a App, s: &'a Source) -> Element<'a, Message> {
-    let sp = theme::spacing();
-    let shown = app.model.is_shown(&s.uid);
     let color = s.color.as_deref().and_then(parse_hex);
-    // The name wraps, and where the calendar comes from goes under it, so a long name shows whole.
-    let mut label = column::with_capacity(2)
-        .width(Length::Fill)
-        .push(text::body(s.name.as_str()).wrapping(Wrapping::WordOrGlyph));
-    if s.subscribed() {
-        label = label.push(one_line(text::caption(fl!("calendar-subscribed"))));
+    let from = if s.subscribed() {
+        Some(fl!("calendar-subscribed"))
     } else if s.from_contacts() {
-        label = label.push(one_line(text::caption(fl!("calendar-from-contacts"))));
+        Some(fl!("calendar-from-contacts"))
+    } else {
+        None
+    };
+    let mut r = sidebar::row(s.name.as_str(), Message::ToggleCalendar(s.uid.clone()))
+        .lead(toggle(app.model.is_shown(&s.uid), color))
+        .wraps();
+    let read_only = app.model.server_read_only(&s.uid) || app.model.tasks.server_read_only(&s.uid);
+    let failed = app.model.failed(&s.uid);
+    let mark = |name| icon::from_name(name).size(14);
+    match (read_only, failed) {
+        (true, true) => {
+            r = r.trail(
+                row::with_capacity(2)
+                    .spacing(theme::spacing().space_xxxs)
+                    .push(mark("changes-prevent-symbolic"))
+                    .push(mark("dialog-warning-symbolic")),
+            );
+        }
+        (true, false) => r = r.lock(),
+        (false, true) => r = r.trail(mark("dialog-warning-symbolic")),
+        (false, false) => {}
     }
-    let mut r = row::with_capacity(4)
-        .spacing(sp.space_xs)
-        .align_y(Alignment::Center)
-        .push(toggle(shown, color))
-        .push(label);
-    if app.model.server_read_only(&s.uid) || app.model.tasks.server_read_only(&s.uid) {
-        r = r.push(icon::from_name("changes-prevent-symbolic").size(14));
+    let mut main: Element<'a, Message> = r.into();
+    // Where the calendar comes from is in a tooltip.
+    if let Some(from) = from {
+        let tip = column::with_capacity(2)
+            .push(text::body(s.name.as_str()))
+            .push(text::caption(from));
+        main = widget::tooltip(main, tip, widget::tooltip::Position::Bottom).into();
     }
-    if app.model.failed(&s.uid) {
-        r = r.push(icon::from_name("dialog-warning-symbolic").size(14));
-    }
-    let main = button::custom(r)
-        .padding([sp.space_xxs, sp.space_xs])
-        .width(Length::Fill)
-        .class(theme::Button::ListItem([8.0; 4]))
-        .on_press(Message::ToggleCalendar(s.uid.clone()));
-    super::colors::row_with_menu(app, s, main.into())
+    super::colors::row_with_menu(app, s, main)
 }
 
 /// The check box in the calendar's color: filled with a check mark when shown, an outline when not.
@@ -442,10 +445,10 @@ fn toggle<'a>(shown: bool, color: Option<cosmic::iced::Color>) -> Element<'a, Me
 /// The sidebar's small month: today filled, the weeks on show shaded.
 fn mini_month(app: &App) -> Element<'_, Message> {
     let m: &Model = &app.model;
-    // Month and Year shade no week; Week and Day shade the whole week that is on show.
+    // Week shades the week on show. Day fills the day on show, and today keeps its ring.
     let range = match m.view {
-        ViewKind::Month | ViewKind::Year => None,
-        _ => {
+        ViewKind::Month | ViewKind::Year | ViewKind::Day => None,
+        ViewKind::Week => {
             let (a, b) = m.visible_days();
             let weeks = range::month_weeks(m.anchor, m.week_start);
             let mut shown = weeks.iter().filter(|w| w[0] <= b && w[6] >= a);
@@ -459,7 +462,11 @@ fn mini_month(app: &App) -> Element<'_, Message> {
         shown: m.anchor,
         week_start: m.week_start,
         today: m.today,
-        chosen: Some(m.today),
+        chosen: Some(if m.view == ViewKind::Day {
+            m.anchor
+        } else {
+            m.today
+        }),
         cursor: None,
         range,
         title: format!("{} {}", month_name(m.anchor.month()), m.anchor.year()),

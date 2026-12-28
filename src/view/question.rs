@@ -2,7 +2,7 @@
 //! to go on when a change mails someone.
 
 use calendar_core::model::Told;
-use cosmic::widget::{self, button, column, container};
+use cosmic::widget::{self, button, column, container, icon};
 use cosmic::{Element, theme};
 
 use crate::app::{App, DIALOG_PRIMARY, Message, event_when};
@@ -115,8 +115,14 @@ pub fn dialog<'a>(app: &App, p: &'a Pending) -> Element<'a, Message> {
                     Message::ScopePick,
                 ));
             }
-            let verb = if removes { fl!("delete") } else { fl!("save") };
-            let mut d = widget::dialog().title(title_of(entry));
+            let name = title_of(entry);
+            let title = match action {
+                Action::Delete => fl!("scope-delete-title", name = name),
+                Action::Move(_) => fl!("scope-move-title", name = name),
+                Action::Resize(_) => fl!("scope-resize-title", name = name),
+                Action::Save(_) | Action::SaveTo(..) => fl!("scope-save-title", name = name),
+            };
+            let mut d = widget::dialog().title(title);
             // What the chosen answer takes away besides.
             let lost = stored.as_ref().and_then(|found| match choice {
                 Choice::This => None,
@@ -129,17 +135,25 @@ pub fn dialog<'a>(app: &App, p: &'a Pending) -> Element<'a, Message> {
             let last = lost
                 .and_then(|l| l.last)
                 .map(|day| fl!("scope-last", date = crate::view::repeat::dated(day)));
-            let notes = lines([
-                new_time(app, action),
-                changed,
-                last,
-                told_note(app.told_of(entry, removes, stored.as_deref()), removes),
-            ]);
+            let told = told_note(app.told_of(entry, removes, stored.as_deref()), removes);
+            // Red only where mail goes out, which Undo cannot take back.
+            let red = removes && told.is_some();
+            let press = Message::ScopeChosen(*choice);
+            let answer = match (removes, red) {
+                (true, false) => button::standard(fl!("delete"))
+                    .leading_icon(icon::from_name("edit-delete-symbolic").size(16))
+                    .id(DIALOG_PRIMARY.clone())
+                    .on_press(press)
+                    .into(),
+                (true, true) => yes(fl!("delete"), true, press),
+                (false, _) => yes(fl!("save"), false, press),
+            };
+            let notes = lines([new_time(app, action), changed, last, told]);
             if !notes.is_empty() {
                 d = d.body(notes);
             }
             d.control(container(rows).width(cosmic::iced::Length::Fill))
-                .primary_action(yes(verb, removes, Message::ScopeChosen(*choice)))
+                .primary_action(answer)
                 .secondary_action(cancel(fl!("cancel")))
                 .into()
         }

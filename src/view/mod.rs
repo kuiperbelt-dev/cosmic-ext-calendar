@@ -25,15 +25,36 @@ pub mod year;
 
 use account_bar::slots;
 use calendar_core::ViewKind;
+use chrono::Datelike;
 use cosmic::iced::advanced::text::{Ellipsize, EllipsizeHeightLimit, Wrapping};
 use cosmic::iced::{Alignment, Length};
-use cosmic::widget::{self, button, column, container, icon, row};
+use cosmic::widget::{self, button, container, icon, row};
 use cosmic::{Element, theme};
+use cosmic_ext_parts::drawer::{self, Drawer as Panel};
+use cosmic_ext_parts::empty;
 
-use crate::app::{App, Message};
-use crate::editing::Change;
+use crate::app::{App, Drawer, Message};
+use crate::editing::{Back, Change};
 use crate::fl;
 use eds_calendar::alerts::PACKAGE;
+
+/// The drawer that is open, as `which` says.
+pub fn drawer(app: &App, which: Drawer) -> Panel<'_, Message> {
+    let panel = |content, title: String| {
+        drawer::drawer(content, fl!("close"), Message::CloseDrawer).title(title)
+    };
+    match which {
+        Drawer::Settings => panel(settings::view(app), fl!("settings-title")),
+        Drawer::Shortcuts => panel(help::shortcuts(app), fl!("shortcuts-title")),
+        Drawer::Invitations => panel(invitations::view(app), fl!("invitations")),
+        // libcosmic's About page has no title of its own.
+        Drawer::About => drawer::drawer(
+            widget::about(app.about(), |url| Message::OpenUrl(url.to_string())),
+            fl!("close"),
+            Message::CloseDrawer,
+        ),
+    }
+}
 
 pub fn content(app: &App) -> Element<'_, Message> {
     let sp = theme::spacing();
@@ -82,11 +103,12 @@ pub fn content(app: &App) -> Element<'_, Message> {
             .into()
     });
     let alerts_missing = app.alerts.missing_line.then(|| {
-        row::with_capacity(2)
+        row::with_capacity(3)
             .spacing(sp.space_xs)
             .align_y(Alignment::Center)
             .padding([0, sp.space_s, sp.space_xs, sp.space_s])
             .push(widget::text::body(fl!("alerts-missing", package = PACKAGE)).width(Length::Fill))
+            .push(alerts::download())
             .push(button::standard(fl!("close")).on_press(Message::CloseAlertsMissing))
             .into()
     });
@@ -153,14 +175,17 @@ pub fn content(app: &App) -> Element<'_, Message> {
     let layout: Element<'_, Message> = r.into();
     // The stack is always there so the grid's scroll position survives the bar coming and going.
     let bar: Element<'_, Message> = match &app.undo {
-        Some(u) if app.undo_hidden != Some(u.number) => undo_bar(&u.change),
+        Some(u) if app.undo_hidden != Some(u.number) => {
+            let today_year = app.model.today.year();
+            undo_bar(&u.change, today_year, !matches!(u.back, Back::Nothing))
+        }
         _ => widget::space::horizontal().width(Length::Shrink).into(),
     };
     widget::toaster(&app.toasts, cosmic::iced::widget::stack([layout, bar]))
 }
 
 /// The toast at the bottom that says what was just done and offers to take it back.
-fn undo_bar<'a>(change: &Change) -> Element<'a, Message> {
+fn undo_bar<'a>(change: &Change, today_year: i32, can_undo: bool) -> Element<'a, Message> {
     let done = match change {
         Change::Deleted(_) => fl!("deleted"),
         Change::Saved => fl!("saved"),
@@ -168,7 +193,8 @@ fn undo_bar<'a>(change: &Change) -> Element<'a, Message> {
         Change::Resized => fl!("resized"),
         Change::Done => fl!("done"),
         Change::TaskDeleted => fl!("task-deleted"),
-        Change::Added => fl!("added"),
+        Change::Added(None) => fl!("added"),
+        Change::Added(Some(day)) => fl!("added-to", date = popover::short_date(*day, today_year)),
         Change::Discarded => fl!("discarded"),
         Change::DaysMissing { count, event } => crate::app::days_missing_text(*count, event),
     };
@@ -177,15 +203,20 @@ fn undo_bar<'a>(change: &Change) -> Element<'a, Message> {
         _ => fl!("undo"),
     };
     let sp = theme::spacing();
-    let actions = row::with_capacity(2)
+    let mut actions = row::with_capacity(3)
         .spacing(sp.space_xxs)
-        .align_y(Alignment::Center)
-        .push(button::text(back).on_press(Message::Undo))
-        .push(
-            button::icon(icon::from_name("window-close-symbolic"))
-                .name(fl!("close"))
-                .on_press(Message::UndoHide),
-        );
+        .align_y(Alignment::Center);
+    if let Change::Added(Some(day)) = change {
+        actions = actions.push(button::text(fl!("show-added")).on_press(Message::ShowAdded(*day)));
+    }
+    if can_undo {
+        actions = actions.push(button::text(back).on_press(Message::Undo));
+    }
+    let actions = actions.push(
+        button::icon(icon::from_name("window-close-symbolic"))
+            .name(fl!("close"))
+            .on_press(Message::UndoHide),
+    );
     let bar = row::with_capacity(2)
         .spacing(sp.space_s)
         .align_y(Alignment::Center)
@@ -206,7 +237,7 @@ fn undo_bar<'a>(change: &Change) -> Element<'a, Message> {
 }
 
 /// True until an online calendar is connected, a local one holds events, or the user chooses to do without.
-fn first_run_shown(app: &App) -> bool {
+pub fn first_run_shown(app: &App) -> bool {
     first_run_possible(app) && app.local_events == Some(false)
 }
 
@@ -225,52 +256,30 @@ pub fn hidden(app: &App) -> std::collections::HashSet<usize> {
 
 fn body(app: &App) -> Element<'_, Message> {
     if app.unavailable {
-        return message(
-            "dialog-warning-symbolic",
-            fl!("unavailable-title"),
-            fl!("unavailable-body"),
-            Some((fl!("try-again"), Message::TryAgain)),
-        );
+        return empty::page("dialog-warning-symbolic", fl!("unavailable-title"))
+            .line(if app.not_installed {
+                fl!("unavailable-not-installed")
+            } else {
+                fl!("unavailable-body")
+            })
+            .buttons([(fl!("try-again"), Message::TryAgain)])
+            .view();
     }
     if first_run_shown(app) {
         return first_run::view();
     }
     // Until the sources are listed the grid stands empty, with the sign that they are coming.
     if app.loaded && !app.model.has_sources() {
-        return message(
-            "x-office-calendar-symbolic",
-            fl!("no-calendars-title"),
-            fl!("no-calendars-body"),
-            Some((fl!("add-account"), Message::OpenAccounts)),
-        );
+        return empty::page("x-office-calendar-symbolic", fl!("no-calendars-title"))
+            .line(fl!("no-calendars-body"))
+            .buttons([(fl!("add-account"), Message::OpenAccounts)])
+            .view();
     }
     match app.model.view {
         ViewKind::Month => month::view(app),
         ViewKind::Week | ViewKind::Day => grid::view(app),
         ViewKind::Year => year::view(app),
     }
-}
-
-/// A centered notice with the next step as a button, when there is one.
-fn message<'a>(
-    icon_name: &'static str,
-    title: String,
-    body: String,
-    action: Option<(String, Message)>,
-) -> Element<'a, Message> {
-    let sp = theme::spacing();
-    let mut col = column::with_capacity(4)
-        .spacing(sp.space_xs)
-        .align_x(Alignment::Center)
-        .push(icon::from_name(icon_name).size(48))
-        .push(widget::text::title3(title));
-    if !body.is_empty() {
-        col = col.push(widget::text::body(body));
-    }
-    if let Some((label, press)) = action {
-        col = col.push(button::suggested(label).on_press(press));
-    }
-    container(col).center(Length::Fill).into()
 }
 
 pub fn dialog(app: &App) -> Option<Element<'_, Message>> {
@@ -291,7 +300,7 @@ fn copy_width() -> f32 {
 
 /// The accounts tool is not installed: the command that installs it, to copy. The app never runs it.
 fn accounts_dialog(copied: bool) -> Element<'static, Message> {
-    let command = eds_calendar::ACCOUNTS_INSTALL_COMMAND;
+    let command = eds_calendar::accounts_install_command();
     let label = if copied {
         fl!("color-copied")
     } else {

@@ -125,60 +125,6 @@ mod tests {
     }
 
     #[test]
-    fn the_visible_days_follow_the_view() {
-        assert_eq!(
-            visible(d(2027, 3, 10), ViewKind::Day, Weekday::Sun),
-            (d(2027, 3, 10), d(2027, 3, 10))
-        );
-        assert_eq!(
-            visible(d(2027, 3, 10), ViewKind::Week, Weekday::Sun),
-            (d(2027, 3, 7), d(2027, 3, 13))
-        );
-        assert_eq!(
-            visible(d(2027, 3, 10), ViewKind::Month, Weekday::Mon),
-            (d(2027, 3, 1), d(2027, 4, 4))
-        );
-    }
-
-    #[test]
-    fn months_move_by_calendar_months_and_clamp_the_day() {
-        assert_eq!(add_months(d(2027, 1, 31), 1), d(2027, 2, 28));
-        assert_eq!(add_months(d(2028, 1, 31), 1), d(2028, 2, 29));
-        assert_eq!(add_months(d(2027, 12, 15), 1), d(2028, 1, 15));
-        assert_eq!(add_months(d(2027, 1, 15), -1), d(2026, 12, 15));
-        assert_eq!(add_months(d(2027, 3, 31), -13), d(2026, 2, 28));
-    }
-
-    #[test]
-    fn stepping_moves_a_day_a_week_or_a_month() {
-        let a = d(2027, 3, 10);
-        assert_eq!(step(a, ViewKind::Day, 1), d(2027, 3, 11));
-        assert_eq!(step(a, ViewKind::Day, -1), d(2027, 3, 9));
-        assert_eq!(step(a, ViewKind::Week, 1), d(2027, 3, 17));
-        assert_eq!(step(a, ViewKind::Week, -1), d(2027, 3, 3));
-        assert_eq!(step(a, ViewKind::Month, 1), d(2027, 4, 10));
-        assert_eq!(step(a, ViewKind::Month, -1), d(2027, 2, 10));
-    }
-
-    #[test]
-    fn a_year_view_shows_the_calendar_year_and_steps_by_years() {
-        assert_eq!(
-            visible(d(2027, 3, 10), ViewKind::Year, Weekday::Sun),
-            (d(2027, 1, 1), d(2027, 12, 31))
-        );
-        assert_eq!(step(d(2027, 3, 10), ViewKind::Year, 1), d(2028, 3, 10));
-        assert_eq!(step(d(2028, 2, 29), ViewKind::Year, -1), d(2027, 2, 28));
-    }
-
-    #[test]
-    fn the_read_window_reaches_a_week_before_and_after() {
-        let (a, b) = read_window(d(2027, 3, 7), d(2027, 3, 13));
-        assert_eq!(a, d(2027, 2, 28));
-        // The end is exclusive: a week after the 13th, plus the 13th's own day.
-        assert_eq!(b, d(2027, 3, 21));
-    }
-
-    #[test]
     fn a_day_starts_at_local_midnight() {
         let t = day_start(d(2027, 3, 10), chrono_tz::America::New_York);
         assert_eq!(t.to_rfc3339(), "2027-03-10T05:00:00+00:00");

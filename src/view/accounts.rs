@@ -4,6 +4,7 @@ use account_bar::Bar;
 use calendar_core::accounts::{Notice, affected};
 use cosmic::Element;
 use cosmic::widget::{self, tooltip};
+use eds_calendar::Trouble;
 use eds_calendar::health::State;
 use eds_calendar::sign_in::{Lists, SignIns};
 
@@ -64,7 +65,11 @@ pub fn mark<'a>(state: &State) -> Element<'a, Message> {
     let reason = match state {
         State::NeedsSignIn => fl!("account-needs-sign-in"),
         State::Unreachable => fl!("account-unreachable"),
-        State::Error(message) => fl!("account-error", message = message.as_str()),
+        State::Error(message) => match eds_calendar::trouble(message) {
+            Trouble::Full => fl!("account-error-full"),
+            Trouble::Denied => fl!("account-error-denied"),
+            Trouble::Other => fl!("account-error"),
+        },
         State::Fine => String::new(),
     };
     tooltip(

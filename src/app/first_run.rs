@@ -61,10 +61,10 @@ impl App {
 
     pub(super) fn local_events_answered(&mut self, found: bool) -> Task<Message> {
         log(&format!("local events: {found}"));
-        let first = self.local_events.is_none();
+        let was_there = self.local_events == Some(true);
         self.local_events = Some(found);
         // The hour grid comes on screen only now, so it is placed now.
-        if first && found && self.to_show.is_none() {
+        if !was_there && found && self.to_show.is_none() {
             return self.scroll_to_hours();
         }
         Task::none()

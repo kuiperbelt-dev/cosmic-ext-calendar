@@ -3,13 +3,20 @@
 use std::collections::HashSet;
 
 use calendar_core::{Entry, EventKey, ViewKind};
-use chrono::Timelike;
+use chrono::{NaiveDate, Timelike};
 use cosmic::app::Task;
 use cosmic::widget;
 
 use super::{App, Message, log};
 use crate::search::{Answer, Job};
 use crate::view;
+
+/// Where a search result was opened from: the search, and the view and day under it.
+pub(super) struct CameFrom {
+    search: Search,
+    view: ViewKind,
+    day: NaiveDate,
+}
 
 /// The search in progress.
 pub struct Search {
@@ -30,7 +37,7 @@ impl App {
         let input = widget::Id::new("calendar-search");
         if self.search.is_none() {
             self.model.selected = None;
-            self.core.window.show_context = false;
+            self.drawer = None;
             self.search = Some(Search {
                 text: String::new(),
                 seq: 0,
@@ -114,8 +121,28 @@ impl App {
         else {
             return Task::none();
         };
-        self.close_search();
-        self.show_entry(&entry)
+        let (view, day) = (self.model.view, self.model.anchor);
+        let search = self.search.take();
+        let _ = self.search_jobs.send(Job::Close);
+        let task = self.show_entry(&entry);
+        self.came_from = search.map(|search| CameFrom { search, view, day });
+        task
+    }
+
+    /// Goes back to the results a match was opened from, over the view they were over.
+    pub(super) fn back_to_results(&mut self) -> Task<Message> {
+        let Some(from) = self.came_from.take() else {
+            return Task::none();
+        };
+        self.model.view = from.view;
+        self.view_model = super::view_model(from.view);
+        self.config.view = from.view;
+        self.navigate(|m| m.go_to(from.day));
+        self.focus = None;
+        let input = from.search.input.clone();
+        self.search = Some(from.search);
+        self.load_search();
+        widget::text_input::focus(input)
     }
 
     /// The view on `entry`'s day, with its card open.
@@ -160,7 +187,7 @@ impl App {
         let Some(entry) = self.invitations.iter().find(|e| &e.key == key).cloned() else {
             return Task::none();
         };
-        self.core.set_show_context(false);
+        self.drawer = None;
         self.show_entry(&entry)
     }
 }

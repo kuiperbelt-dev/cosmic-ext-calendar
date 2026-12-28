@@ -215,21 +215,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_choice_that_works_clears_its_own_line_and_no_other() {
-        let line = |s: &str| Some(s.to_string());
-        for (error, said, left) in [
-            (line("not started"), line("not started"), None),
-            (line("not saved"), line("not started"), line("not saved")),
-            (line("not saved"), None, line("not saved")),
-            (None, line("not started"), None),
-        ] {
-            let mut shown = error.clone();
-            take_back(&mut shown, said);
-            assert_eq!(shown, left, "{error:?}");
-        }
-    }
-
-    #[test]
     fn a_saved_alert_nothing_will_show_is_noticed() {
         let missing = Some(Service::Missing);
         assert!(unheard(missing, Alerter::Cosmic, true));

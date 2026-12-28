@@ -63,7 +63,7 @@ fn note<'a>(line: String) -> Element<'a, Message> {
 fn results<'a>(app: &'a App, search: &'a Search) -> Element<'a, Message> {
     let sp = theme::spacing();
     if search.text.trim().is_empty() {
-        return note(fl!("search-hint"));
+        return widget::space::vertical().height(Length::Fill).into();
     }
     let Some(answer) = &search.answer else {
         return note(fl!("search-running"));
@@ -191,7 +191,7 @@ pub(super) fn result<'a>(
     let row = button::custom(line)
         .padding([sp.space_xxs, sp.space_xs])
         .width(Length::Fill)
-        .class(theme::Button::ListItem([8.0; 4]))
+        .class(theme::Button::ListItem(theme::active().cosmic().radius_s()))
         .on_press(open);
     container(row)
         .class(theme::Container::custom(move |t| Style {

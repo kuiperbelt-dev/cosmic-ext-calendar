@@ -265,6 +265,7 @@ impl App {
             return Task::none();
         };
         match u.back {
+            Back::Nothing => {}
             Back::Restore {
                 source,
                 saved: Some(saved),
@@ -509,6 +510,12 @@ impl App {
             }
         } else if let (true, Some(done), Some(saved)) = (partly, answered, saved) {
             next = self.offer_late_undo(done, saved);
+        }
+        if let Some(i) = self.new_days.iter().position(|(write, _)| *write == id) {
+            let (_, day) = self.new_days.remove(i);
+            if ok {
+                next = self.offer_undo(Change::Added(Some(day)), Back::Nothing);
+            }
         }
         if let Some(i) = self.chain.iter().position(|(first, _)| *first == id) {
             let (_, then) = self.chain.remove(i);

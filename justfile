@@ -1,5 +1,7 @@
 name := 'cosmic-ext-calendar'
-export APPID := 'io.github.prestonbrown.cosmic_ext_calendar'
+export APPID := 'dev.kuiperbelt.Calendar'
+# The ID up to version 0.1.0, for the hidden entries in res/before.
+old-id := 'io.github.prestonbrown.cosmic_ext_calendar'
 
 rootdir := ''
 prefix := '/usr'
@@ -11,7 +13,7 @@ bin-src := cargo-target-dir / 'release' / name
 bin-dst := base-dir / 'bin' / name
 
 applet-name := 'cosmic-ext-calendar-applet'
-applet-id := 'io.github.prestonbrown.cosmic_ext_calendar_applet'
+applet-id := 'dev.kuiperbelt.Calendar.Applet'
 applet-src := cargo-target-dir / 'release' / applet-name
 applet-dst := base-dir / 'bin' / applet-name
 applet-desktop-src := 'res' / (applet-id + '.desktop')
@@ -22,6 +24,9 @@ desktop-dst := base-dir / 'share' / 'applications' / (APPID + '.desktop')
 
 metainfo-src := 'res' / (APPID + '.metainfo.xml')
 metainfo-dst := base-dir / 'share' / 'metainfo' / (APPID + '.metainfo.xml')
+
+old-desktop-dst := base-dir / 'share' / 'applications' / (old-id + '.desktop')
+old-applet-dst := base-dir / 'share' / 'applications' / (old-id + '_applet.desktop')
 
 man-src := 'res' / name + '.1'
 man-dst := base-dir / 'share' / 'man' / 'man1' / (name + '.1')
@@ -64,13 +69,15 @@ install:
     install -Dm0644 {{applet-desktop-src}} {{applet-desktop-dst}}
     install -Dm0644 {{desktop-src}} {{desktop-dst}}
     install -Dm0644 {{metainfo-src}} {{metainfo-dst}}
+    install -Dm0644 {{'res' / 'before' / (old-id + '.desktop')}} {{old-desktop-dst}}
+    install -Dm0644 {{'res' / 'before' / (old-id + '_applet.desktop')}} {{old-applet-dst}}
     install -Dm0644 {{man-src}} {{man-dst}}
     install -Dm0644 {{applet-man-src}} {{applet-man-dst}}
     install -Dm0644 {{icon-src}} {{icon-dst}}
     install -Dm0644 {{icon-symbolic-src}} {{icon-symbolic-dst}}
 
 uninstall:
-    rm -f {{bin-dst}} {{applet-dst}} {{applet-desktop-dst}} {{desktop-dst}} {{metainfo-dst}} {{man-dst}} {{applet-man-dst}} {{icon-dst}} {{icon-symbolic-dst}}
+    rm -f {{bin-dst}} {{applet-dst}} {{applet-desktop-dst}} {{desktop-dst}} {{old-desktop-dst}} {{old-applet-dst}} {{metainfo-dst}} {{man-dst}} {{applet-man-dst}} {{icon-dst}} {{icon-symbolic-dst}}
 
 vendor:
     #!/usr/bin/env bash

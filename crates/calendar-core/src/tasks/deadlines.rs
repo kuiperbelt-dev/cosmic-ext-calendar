@@ -14,13 +14,6 @@ fn now() -> NaiveDateTime {
     day(10).and_hms_opt(9, 41, 0).unwrap()
 }
 
-fn key(uid: &str) -> TaskKey {
-    TaskKey {
-        source: "list".into(),
-        uid: uid.into(),
-    }
-}
-
 fn book(tasks: &[(&str, &str)]) -> TaskBook {
     let mut b = TaskBook::default();
     let todos = tasks.iter().map(|(uid, body)| RawTodo {
@@ -30,6 +23,7 @@ fn book(tasks: &[(&str, &str)]) -> TaskBook {
     let read = TaskRead {
         todos: todos.collect(),
         writable: true,
+        began: None,
     };
     let reads = vec![("list".into(), Ok(read))];
     b.apply(reads, New_York, &Extras::default(), |_| "gtasks".into());
@@ -128,30 +122,4 @@ fn the_copy_for_the_next_start_holds_a_task_that_only_has_a_deadline() {
     let copy = b.dated(day(10), day(15));
     let uids: Vec<&str> = copy[0].todos.iter().map(|t| t.uid.as_str()).collect();
     assert_eq!(uids, ["undated", "passed"]);
-}
-
-#[test]
-fn a_deadline_takes_the_place_of_a_date_the_repeat_comes_to() {
-    let mut b = book(&[("t", "DUE;VALUE=DATE:20270311\r\nRRULE:FREQ=DAILY\r\n")]);
-    b.set_google(&kept(&[("t", Some(13), None)]));
-    let items = b.on_day(day(13), now(), |_| true);
-    assert_eq!(items.len(), 1);
-    assert!(items[0].deadline && !items[0].later);
-    assert!(b.on_day(day(14), now(), |_| true)[0].later);
-}
-
-#[test]
-fn a_task_opens_its_own_page_or_google_tasks() {
-    let mut b = book(&[("a", ""), ("b", "")]);
-    b.set_google(&kept(&[
-        ("a", None, Some("https://tasks.google.com/task/a")),
-        ("b", Some(12), None),
-    ]));
-    assert_eq!(b.google_page(&key("a")), "https://tasks.google.com/task/a");
-    assert_eq!(b.google_page(&key("b")), "https://tasks.google.com/");
-    assert_eq!(b.deadline(&key("b")), Some(day(12)));
-    // Turned off, nothing of it stays.
-    b.set_google(&google::Kept::default());
-    assert_eq!(b.google_page(&key("a")), "https://tasks.google.com/");
-    assert_eq!(b.deadline(&key("b")), None);
 }

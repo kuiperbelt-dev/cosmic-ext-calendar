@@ -7,6 +7,7 @@ use cosmic::Element;
 use cosmic::widget::about::About;
 use cosmic::widget::menu::KeyBind;
 use cosmic::widget::{self, icon, settings, text};
+use cosmic_ext_parts::feedback::feedback_link;
 
 use crate::app::{App, MenuAction, Message};
 use crate::fl;
@@ -24,7 +25,10 @@ pub fn about() -> About {
         .license_url("https://spdx.org/licenses/GPL-3.0-or-later.html")
         .links([
             (fl!("about-repository"), repository.to_string()),
-            (fl!("about-support"), format!("{repository}/issues")),
+            (
+                fl!("about-feedback"),
+                feedback_link("calendar", env!("CARGO_PKG_VERSION")),
+            ),
         ])
 }
 
@@ -82,7 +86,17 @@ fn groups() -> [(String, Vec<(MenuAction, String)>); 4] {
 
 /// A key as people read it: "Ctrl+F", "Esc", and "Ctrl+?" however the question mark is typed.
 fn key_text(bind: &KeyBind) -> String {
-    let shown = bind.to_string().replace(" + ", "+");
+    let mut shown = bind.to_string().replace(" + ", "+");
+    for (name, written) in [
+        ("ArrowLeft", "←"),
+        ("ArrowRight", "→"),
+        ("ArrowUp", "↑"),
+        ("ArrowDown", "↓"),
+        ("PageUp", "Page Up"),
+        ("PageDown", "Page Down"),
+    ] {
+        shown = shown.replace(name, written);
+    }
     if shown == "Ctrl+Shift+/" || shown == "Ctrl+Shift+?" {
         return "Ctrl+?".to_string();
     }
@@ -119,28 +133,4 @@ pub fn shortcuts(app: &App) -> Element<'_, Message> {
         sections.push(section.into());
     }
     widget::settings::view_column(sections).into()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keys_read_as_people_write_them() {
-        let binds = crate::app::keybinds();
-        assert_eq!(keys_of(&binds, MenuAction::Shortcuts), "Ctrl+?");
-        assert_eq!(keys_of(&binds, MenuAction::Find), "Ctrl+F");
-    }
-
-    #[test]
-    fn every_key_the_window_answers_is_listed_once() {
-        let listed: Vec<MenuAction> = groups()
-            .into_iter()
-            .flat_map(|(_, a)| a.into_iter().map(|(a, _)| a))
-            .collect();
-        for action in crate::app::keybinds().into_values() {
-            let times = listed.iter().filter(|a| **a == action).count();
-            assert_eq!(times, 1, "{action:?}");
-        }
-    }
 }

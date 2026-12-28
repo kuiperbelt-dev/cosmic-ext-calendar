@@ -108,9 +108,17 @@ set_theme() {
 
 # set_tasks true|false: whether the window draws tasks, set before it starts.
 set_tasks() {
-    local d=${RIG:?}/config/cosmic/io.github.prestonbrown.cosmic_ext_calendar/v1
+    local d=${RIG:?}/config/cosmic/dev.kuiperbelt.Calendar/v1
     mkdir -p "$d"
     echo -n "$1" > "$d/show_tasks"
+}
+
+# set_new_alert VALUE: the alert new events start with, as cosmic-config writes it (`None`), set before it
+# starts. Without the alert service a saved alert brings a line that moves the grid down.
+set_new_alert() {
+    local d=${RIG:?}/config/cosmic/dev.kuiperbelt.Calendar/v1
+    mkdir -p "$d"
+    echo -n "$1" > "$d/new_alert"
 }
 
 # vin_start W H: a virtual pointer and keyboard on the vdesk's own compositor (never the live one).

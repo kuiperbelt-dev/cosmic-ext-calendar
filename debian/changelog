@@ -1,3 +1,10 @@
+cosmic-ext-calendar (0.1.1) unstable; urgency=medium
+
+  * The shared look of our apps, and a newer libcosmic.
+  * About has a link to send feedback.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Mon, 28 Dec 2026 10:00:00 -0500
+
 cosmic-ext-calendar (0.1.0) unstable; urgency=medium
 
   * First version. Shows and edits the calendars and task lists of Evolution

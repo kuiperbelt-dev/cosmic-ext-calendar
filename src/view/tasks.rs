@@ -156,9 +156,20 @@ pub fn overdue_line<'a>(day: NaiveDate, count: usize) -> Element<'a, Message> {
         .padding([0.0, 6.0])
         .height(Length::Fixed(TASK_H))
         .width(Length::Fill)
-        .class(theme::Button::Transparent)
+        .class(plain())
         .on_press(Message::OpenDay(day))
         .into()
+}
+
+/// A button that looks like its content. The toolkit's own transparent style makes the text transparent too.
+fn plain() -> theme::Button {
+    let style = |_: &cosmic::Theme| button::Style::new();
+    theme::Button::Custom {
+        active: Box::new(move |_, t| style(t)),
+        disabled: Box::new(style),
+        hovered: Box::new(move |_, t| style(t)),
+        pressed: Box::new(move |_, t| style(t)),
+    }
 }
 
 fn warning() -> theme::Text {
@@ -197,7 +208,7 @@ pub fn line<'a>(
     let open = button::custom(name)
         .padding([0.0, 2.0])
         .width(Length::Fill)
-        .class(theme::Button::Transparent)
+        .class(plain())
         .on_press(Message::Task(TaskMsg::Select(
             (!selected).then_some(at.clone()),
         )));
@@ -410,7 +421,9 @@ fn card<'a>(app: &'a App, item: &Item<'a>) -> Element<'a, Message> {
                 .on_press(Message::Task(TaskMsg::OpenReminders)),
         )
         .push_maybe(app.can_delete(key).then(|| {
-            button::destructive(fl!("delete")).on_press(Message::Task(TaskMsg::Delete(key.clone())))
+            button::standard(fl!("delete"))
+                .leading_icon(cosmic::widget::icon::from_name("edit-delete-symbolic").size(16))
+                .on_press(Message::Task(TaskMsg::Delete(key.clone())))
         }));
     container(body)
         .padding(sp.space_s)
@@ -420,7 +433,7 @@ fn card<'a>(app: &'a App, item: &Item<'a>) -> Element<'a, Message> {
         .into()
 }
 
-fn card_style(t: &cosmic::Theme) -> Style {
+pub(super) fn card_style(t: &cosmic::Theme) -> Style {
     let c = t.cosmic();
     Style {
         background: Some(Background::Color(c.bg_component_color().into())),

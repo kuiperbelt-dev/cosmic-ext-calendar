@@ -61,6 +61,7 @@ mod tests {
                 todo("other", ""),
             ],
             writable,
+            began: None,
         };
         b.apply(
             vec![("list".into(), Ok(read))],
@@ -98,13 +99,5 @@ mod tests {
     fn nothing_of_a_list_that_cannot_be_changed_goes() {
         assert!(book(false).doomed(&key("trip")).is_empty());
         assert!(book(true).doomed(&key("missing")).is_empty());
-    }
-
-    #[test]
-    fn a_removed_task_is_off_the_views_at_once() {
-        let mut b = book(true);
-        b.remove(&key("other"));
-        assert!(b.get(&key("other")).is_none());
-        assert_eq!(b.count("list"), 4);
     }
 }

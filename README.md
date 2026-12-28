@@ -70,9 +70,9 @@ Calendar never sends mail. Some servers write to the guests when you change an e
 
 | Where | What |
 |---|---|
-| `~/.config/cosmic/io.github.prestonbrown.cosmic_ext_calendar/` | Settings |
-| `~/.cache/io.github.prestonbrown.cosmic_ext_calendar/` | A copy of what the window showed last, with event details and account names, so it has something to show at once. Only you can read it |
-| `~/.local/share/io.github.prestonbrown.cosmic_ext_listastic/` | What a task list can't store, shared with Listastic |
+| `~/.config/cosmic/dev.kuiperbelt.Calendar/` | Settings |
+| `~/.cache/dev.kuiperbelt.Calendar/` | A copy of what the window showed last, with event details and account names, so it has something to show at once. Only you can read it |
+| `~/.local/share/dev.kuiperbelt.Listastic/` | What a task list can't store, shared with Listastic |
 | `~/.local/state/cosmic-ext-alerts/` | Which alerts were shown or snoozed |
 
 ## Build it yourself

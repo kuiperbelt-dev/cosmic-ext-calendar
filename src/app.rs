@@ -19,6 +19,8 @@ use cosmic::widget::menu::KeyBind;
 use cosmic::widget::toaster::Toasts;
 use cosmic::widget::{self, segmented_button};
 use cosmic::{Application, Element};
+use cosmic_ext_parts::drawer;
+use cosmic_ext_parts::menus::Menus;
 use eds_calendar::loading;
 use eds_calendar::sign_in::SignIns;
 use eds_calendar::{Handle, Reply, Request, clock, health};
@@ -29,7 +31,6 @@ use crate::editing::{
     Choice, Creating, Drag, Editor, HalfWritten, Pending, Restoring, Unanswered, Undoable,
 };
 use crate::fl;
-use crate::menus::Menus;
 use crate::search::Job;
 use crate::settings::{self, Config};
 use crate::view;
@@ -67,10 +68,14 @@ const NARROW_W: f32 = 600.0;
 const SWITCH_W: f32 = 720.0;
 /// What the heading over the grid needs to hold its buttons on one line.
 const HEADING_W: f32 = 580.0;
-/// Narrower than this beside the sidebar, "New event" is the plus alone.
-const TIGHT_W: f32 = 440.0;
+/// Narrower than this, the heading's buttons go on their own line also in the other views.
+const SHORT_HEADING_W: f32 = 440.0;
+/// The narrowest view that a drawer beside it may leave.
+const BESIDE_DRAWER_MIN: f32 = 648.0;
+/// The narrowest calendar the sidebar stays beside while a drawer is beside them.
+const BESIDE_SIDEBAR_MIN: f32 = 560.0;
 
-/// What the context drawer holds.
+/// What the drawer holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Drawer {
     Settings,
@@ -93,14 +98,15 @@ use google::Google;
 pub use message::{Cli, MenuAction, Message, keybinds, menu_keybinds};
 pub use pointer::QUARTER_H;
 pub(crate) use quick::event_when;
-pub use quick::{QuickBox, QuickKind, QuickMsg};
+pub use quick::{QuickBox, QuickKind, QuickMsg, Saves, alert_choices};
 pub use search::Search;
 pub use tasks::TaskMsg;
 
-/// What changes the layout around the hour grid: a narrow window, and each line above the grid.
+/// What changes the layout around the hour grid: a narrow window, the sidebar, and each line above the grid.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Surroundings {
     narrow: bool,
+    sidebar: bool,
     error: bool,
     unread: bool,
     sign_in_bars: usize,
@@ -113,7 +119,8 @@ pub struct App {
     config_handle: Option<cosmic_config::Config>,
     keybinds: HashMap<KeyBind, MenuAction>,
     menu_keybinds: HashMap<KeyBind, MenuAction>,
-    pub drawer: Drawer,
+    /// The drawer that is open.
+    pub drawer: Option<Drawer>,
     about: cosmic::widget::about::About,
     /// The sidebar of a narrow window, which the saved setting does not reach.
     pub narrow_sidebar: bool,
@@ -123,6 +130,8 @@ pub struct App {
     pub clock24: bool,
     /// Why EDS could not be reached, until a read works.
     pub unavailable: bool,
+    /// Unavailable because no calendar service is installed, not because it did not answer.
+    pub not_installed: bool,
     /// True once there are sources to draw: the source list has arrived, or the copy holds one.
     pub loaded: bool,
     /// True once EDS has listed the sources.
@@ -155,6 +164,8 @@ pub struct App {
     task_waiting: Vec<u64>,
     google: Google,
     pub pending: Option<Pending>,
+    /// The event whose right-click menu is open.
+    pub event_menu: Option<calendar_core::EventKey>,
     pub drag: Option<Drag>,
     pub search: Option<Search>,
     search_jobs: mpsc::Sender<Job>,
@@ -169,6 +180,10 @@ pub struct App {
     undo_asked: Vec<Undoable>,
     /// Writes sent and not yet answered.
     unanswered: Vec<Unanswered>,
+    /// The writes of new events whose day was not in view, said once they are stored.
+    new_days: Vec<(u64, chrono::NaiveDate)>,
+    /// Set from opening a search result until the view moves on; Escape goes back there.
+    came_from: Option<search::CameFrom>,
     /// The last writes that were answered: a change the server turns out not to have is answered a second time.
     answered: Vec<Unanswered>,
     restores: Vec<Restoring>,
@@ -187,6 +202,8 @@ pub struct App {
     /// A line for a write that failed, until dismissed.
     pub error: Option<String>,
     scroll_y: f32,
+    /// The height of the hour grid in view; 0 until it has reported one.
+    scroll_h: f32,
     /// What stood around the hour grid when it last reported its position.
     surroundings: Surroundings,
     next_write: u64,
@@ -201,9 +218,13 @@ pub struct App {
     week_choices: Vec<String>,
     /// What is typed in the settings' time zone field.
     pub zone_query: String,
+    /// The city search of the second time zone is open.
+    pub zone_open: bool,
     started: Instant,
     first_events_logged: bool,
     all_events_logged: bool,
+    /// An earlier run's copy was on show at the start.
+    had_copy: bool,
     pub alerts: Alerts,
     /// The sidebar row under the pointer, and the color menu open under a row.
     pub hover_row: Option<String>,
@@ -211,7 +232,7 @@ pub struct App {
     /// Color writes sent and not yet answered: id, source and color.
     color_writes: Vec<(u64, String, String)>,
     pub toasts: Toasts<Message>,
-    pub(crate) menus: Menus,
+    pub(crate) menus: Menus<Message>,
     alerter_choices: Vec<String>,
     /// The event a notification asked for, until its day has been read.
     to_show: Option<calendar_core::show::Show>,
@@ -260,6 +281,10 @@ impl App {
         &self.core
     }
 
+    pub fn about(&self) -> &cosmic::widget::about::About {
+        &self.about
+    }
+
     pub fn keybinds_ref(&self) -> &HashMap<KeyBind, MenuAction> {
         &self.menu_keybinds
     }
@@ -279,29 +304,45 @@ impl App {
 
     /// True when the heading's buttons go on a line of their own.
     pub fn heading_wraps(&self) -> bool {
-        self.narrow() || self.main_width() < HEADING_W
+        heading_wraps(self.main_width(), self.model.view)
     }
 
-    /// True when the buttons' own line has no room for "New event" in words.
-    pub fn heading_tight(&self) -> bool {
-        self.main_width() < TIGHT_W
+    /// False while there are no calendars to reach. This computer's own takes events on the first screen too.
+    pub fn can_start_new(&self) -> bool {
+        !self.unavailable
     }
 
     /// What the sidebar leaves of the window.
     fn main_width(&self) -> f32 {
         if self.sidebar_shown() {
-            self.window.0 - view::chrome::SIDEBAR_W
+            self.content_w() - view::chrome::SIDEBAR_W
         } else {
-            self.window.0
+            self.content_w()
         }
     }
 
+    /// The sidebar is wanted and there is room for it.
     pub fn sidebar_shown(&self) -> bool {
+        self.sidebar_wanted() && self.sidebar_fits()
+    }
+
+    /// What the user last asked for. A drawer can hide the sidebar without changing it.
+    pub fn sidebar_wanted(&self) -> bool {
         if self.narrow() {
             self.narrow_sidebar
         } else {
             self.config.sidebar_open
         }
+    }
+
+    /// False while a drawer beside the calendar leaves no room for both.
+    fn sidebar_fits(&self) -> bool {
+        sidebar_fits(self.window.0, self.drawer.is_some())
+    }
+
+    /// The width of the view: the window's, less a drawer beside it.
+    pub fn content_w(&self) -> f32 {
+        drawer::content_room(self.window.0, BESIDE_DRAWER_MIN, self.drawer.is_some())
     }
 
     pub fn calendar_choices(&self) -> &[String] {
@@ -353,6 +394,27 @@ impl App {
         }
     }
 
+    /// A new event was added to the calendar `uid`, where the next one goes too.
+    fn used_calendar(&mut self, uid: &str) {
+        self.model.set_last_calendar(uid);
+        self.change_settings(|c| c.last_calendar = uid.to_string());
+    }
+
+    /// The alert a new timed event starts with.
+    pub fn new_alert(&self) -> Option<chrono::Duration> {
+        let minutes = self.config.new_alert?;
+        Some(chrono::Duration::minutes(minutes.into()))
+    }
+
+    /// The calendar's name as quick add and the editor write it: one kept here says so.
+    pub fn calendar_label(&self, s: &eds_calendar::Source) -> String {
+        if s.account_uid.is_empty() {
+            fl!("calendar-here", name = s.name.as_str())
+        } else {
+            s.name.clone()
+        }
+    }
+
     /// Sends the read the current view needs, if there is one.
     fn read(&mut self, force: bool) {
         if let Some(plan) = self.model.plan_read(force) {
@@ -400,6 +462,7 @@ impl App {
             Reply::Sources(Err(e)) => {
                 log(&format!("EDS unavailable: {e}"));
                 self.unavailable = true;
+                self.not_installed = e.not_installed();
                 self.loaded = true;
             }
             Reply::Preview { id, result } => {
@@ -493,6 +556,7 @@ impl App {
             return;
         }
         self.loaded = true;
+        self.had_copy = true;
         let events = self.model.entries().len();
         log(&format!("copy: {events} events"));
         self.log_since_start("copy shown");
@@ -507,6 +571,11 @@ impl App {
         if let Some(copy) = self.model.snapshot(crate::cache::now()) {
             self.saver.keep(copy);
         }
+    }
+
+    /// True while the calendars are read with nothing from an earlier run to show meanwhile.
+    pub fn first_load(&self) -> bool {
+        !self.had_copy && !self.all_events_logged && self.loading()
     }
 
     /// True while the source list, a calendar or a task list has yet to answer.
@@ -538,6 +607,18 @@ impl App {
             .find(|e| e.event.summary == title)
             .map(|e| e.key.clone());
     }
+}
+
+/// Whether a calendar `main` wide has no room for Today and the arrows beside its heading. The Day view's
+/// heading is the long one.
+fn heading_wraps(main: f32, view: ViewKind) -> bool {
+    main < SHORT_HEADING_W || (view == ViewKind::Day && main < HEADING_W)
+}
+
+/// Whether a window `width` wide has room for the sidebar, with a drawer open or not.
+fn sidebar_fits(width: f32, drawer_open: bool) -> bool {
+    let room = drawer::content_room(width, BESIDE_DRAWER_MIN, drawer_open);
+    room == width || room - view::chrome::SIDEBAR_W >= BESIDE_SIDEBAR_MIN
 }
 
 trait HourF32 {
@@ -580,6 +661,57 @@ pub(crate) fn open_url(url: &str) {
     }
 }
 
+impl App {
+    /// Closes the top thing. `captured`: a widget used the key press.
+    fn escape(&mut self, captured: bool) -> Task<Message> {
+        if self.menus.escape(captured) {
+            return Task::none();
+        }
+        if self.pending.is_some() {
+            return self.cancel_pending();
+        } else if let Some(menu) = &mut self.color_menu {
+            // The custom color closes first.
+            if menu.picker.take().is_none() {
+                self.color_menu = None;
+            }
+        } else if self.dialog_open {
+            self.dialog_open = false;
+        } else if self.quick.is_some() {
+            return self.dismiss_quick();
+        } else if self.event_menu.take().is_some() {
+            self.focus = None;
+        } else if self.task_menu.is_some() {
+            self.task_menu = None;
+            self.task_focus = None;
+        } else if self.task_selected.is_some() {
+            self.task_selected = None;
+            self.task_focus = None;
+        } else if self.editor.is_some() {
+            // An open date picker closes first.
+            if self.editor.as_ref().is_some_and(|e| e.picker.is_some()) {
+                return self.close_picker();
+            }
+            return self.dismiss_editor();
+        } else if self.drag.is_some() {
+            self.drag = None;
+        } else if self.creating.is_some() {
+            self.creating = None;
+        } else if self.drawer.is_some() {
+            self.drawer = None;
+        } else if self.search.is_some() {
+            self.close_search();
+            return self.restore_scroll();
+        } else if self.model.selected.is_none() && self.came_from.is_some() {
+            return self.back_to_results();
+        } else {
+            self.model.selected = None;
+            self.focus = None;
+            self.task_focus = None;
+        }
+        Task::none()
+    }
+}
+
 impl Application for App {
     type Executor = cosmic::executor::Default;
     type Flags = Cli;
@@ -606,6 +738,7 @@ impl Application for App {
         let mut model = Model::new(zone, locale::week_start(config.week_start), now);
         model.view = config.view;
         model.set_hidden(config.hidden.clone());
+        model.set_last_calendar(&config.last_calendar);
         model.set_own_colors(config.colors.clone());
         model.tasks.show = config.show_tasks;
         model.tasks.show_completed = config.show_completed;
@@ -638,13 +771,14 @@ impl Application for App {
             config_handle: settings::handle(),
             keybinds: keybinds(),
             menu_keybinds: menu_keybinds(),
-            drawer: Drawer::Settings,
+            drawer: None,
             about: view::help::about(),
             narrow_sidebar: false,
             scroll_id: widget::Id::new("calendar-grid"),
             window: DEFAULT_SIZE,
             clock24: clock::from_env(),
             unavailable: false,
+            not_installed: false,
             loaded: false,
             dialog_open: false,
             copied: 0,
@@ -661,6 +795,7 @@ impl Application for App {
             task_waiting: Vec::new(),
             google,
             pending: None,
+            event_menu: None,
             drag: None,
             search: None,
             search_jobs,
@@ -670,6 +805,8 @@ impl Application for App {
             undo_count: 0,
             undo_asked: Vec::new(),
             unanswered: Vec::new(),
+            new_days: Vec::new(),
+            came_from: None,
             answered: Vec::new(),
             restores: Vec::new(),
             half_written: Vec::new(),
@@ -679,6 +816,7 @@ impl Application for App {
             focus: None,
             error: None,
             scroll_y: 0.0,
+            scroll_h: 0.0,
             surroundings: Surroundings::default(),
             next_write: 1,
             previews: 0,
@@ -695,9 +833,11 @@ impl Application for App {
                 fl!("week-start-saturday"),
             ],
             zone_query: String::new(),
+            zone_open: false,
             started,
             first_events_logged: false,
             all_events_logged: false,
+            had_copy: false,
             listed: false,
             loading_sign: loading::Sign::default(),
             saver: crate::cache::Saver::start(),
@@ -715,10 +855,13 @@ impl Application for App {
         };
         log("started");
         let mut app = app;
+        // Without libcosmic's navigation bar its margin would still be there.
+        app.core.nav_bar_set_toggled(false);
         app.show_copy();
-        let first = match flags.show() {
-            Some(show) => app.show_event(show),
-            None => app.scroll_to_hours(),
+        let first = match (flags.event(), flags.day()) {
+            (Some(show), _) => app.show_event(show),
+            (None, Some(day)) => app.show_day(day),
+            (None, None) => app.scroll_to_hours(),
         };
         let sign = app.watch_loading();
         (
@@ -728,11 +871,17 @@ impl Application for App {
     }
 
     fn dbus_activation(&mut self, msg: cosmic::dbus_activation::Message) -> Task<Message> {
-        if let cosmic::dbus_activation::Details::ActivateAction { action, args } = msg.msg
-            && action == message::SHOW_EVENT
-            && let Some(show) = calendar_core::show::Show::parse(&args)
-        {
-            return self.show_event(show);
+        if let cosmic::dbus_activation::Details::ActivateAction { action, args } = msg.msg {
+            if action == message::SHOW_EVENT
+                && let Some(show) = calendar_core::show::Show::parse(&args)
+            {
+                return self.show_event(show);
+            }
+            if action == message::SHOW_DAY
+                && let Some(day) = args.first().and_then(|d| d.parse().ok())
+            {
+                return self.show_day(day);
+            }
         }
         Task::none()
     }
@@ -742,47 +891,7 @@ impl Application for App {
     }
 
     fn on_escape(&mut self) -> Task<Message> {
-        if self.menus.close() {
-            return Task::none();
-        }
-        if self.pending.is_some() {
-            return self.cancel_pending();
-        } else if let Some(menu) = &mut self.color_menu {
-            // The custom color closes first.
-            if menu.picker.take().is_none() {
-                self.color_menu = None;
-            }
-        } else if self.dialog_open {
-            self.dialog_open = false;
-        } else if self.quick.is_some() {
-            return self.dismiss_quick();
-        } else if self.task_menu.is_some() {
-            self.task_menu = None;
-            self.task_focus = None;
-        } else if self.task_selected.is_some() {
-            self.task_selected = None;
-            self.task_focus = None;
-        } else if self.editor.is_some() {
-            // An open date picker closes first.
-            if self.editor.as_ref().is_some_and(|e| e.picker.is_some()) {
-                return self.close_picker();
-            }
-            return self.dismiss_editor();
-        } else if self.drag.is_some() {
-            self.drag = None;
-        } else if self.creating.is_some() {
-            self.creating = None;
-        } else if self.core.window.show_context {
-            return self.show_drawer(false);
-        } else if self.search.is_some() {
-            self.close_search();
-            return self.restore_scroll();
-        } else {
-            self.model.selected = None;
-            self.focus = None;
-            self.task_focus = None;
-        }
-        Task::none()
+        self.escape(false)
     }
 
     fn on_close_requested(&self, id: cosmic::iced::window::Id) -> Option<Message> {
@@ -806,31 +915,8 @@ impl Application for App {
         view::chrome::header_center(self)
     }
 
-    fn context_drawer(&self) -> Option<cosmic::app::context_drawer::ContextDrawer<'_, Message>> {
-        use cosmic::app::context_drawer;
-        if !self.core.window.show_context {
-            return None;
-        }
-        Some(match self.drawer {
-            Drawer::Settings => {
-                context_drawer::context_drawer(view::settings::view(self), Message::CloseDrawer)
-                    .title(fl!("settings-title"))
-            }
-            Drawer::Shortcuts => {
-                context_drawer::context_drawer(view::help::shortcuts(self), Message::CloseDrawer)
-                    .title(fl!("shortcuts-title"))
-            }
-            Drawer::About => context_drawer::about(
-                &self.about,
-                |url| Message::OpenUrl(url.to_string()),
-                Message::CloseDrawer,
-            )
-            .title(fl!("about-title", app = crate::APP_NAME)),
-            Drawer::Invitations => {
-                context_drawer::context_drawer(view::invitations::view(self), Message::CloseDrawer)
-                    .title(fl!("invitations"))
-            }
-        })
+    fn header_end(&self) -> Vec<Element<'_, Message>> {
+        view::chrome::header_end(self)
     }
 
     fn subscription(&self) -> Subscription<Message> {
@@ -941,6 +1027,11 @@ impl Application for App {
     }
 
     fn view(&self) -> Element<'_, Message> {
-        view::content(self)
+        // Around everything, also while no drawer is open: the content keeps its place in the tree.
+        drawer::with(
+            view::content(self),
+            self.drawer.map(|d| view::drawer(self, d)),
+            drawer::place(self.window.0, BESIDE_DRAWER_MIN),
+        )
     }
 }

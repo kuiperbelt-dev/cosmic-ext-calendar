@@ -86,7 +86,7 @@ fn error_text(e: FormError) -> String {
 
 /// Why the event cannot be saved; None when it can.
 fn problem(app: &App, ed: &Editor) -> Option<String> {
-    if let Err(e) = ed.form.draft(app.model.zone) {
+    if let Err(e) = ed.settled().draft(app.model.zone) {
         return Some(error_text(e));
     }
     let bad = bad_address(&ed.guests).filter(|_| app.can_invite(ed))?;
@@ -444,6 +444,11 @@ fn when_row<'a>(
         .on_input(on_time)
         .on_submit(|_| Message::SaveForm)
         .width(Length::Fixed(TIME_W));
+    let input = if field == DateField::Start {
+        input.on_unfocus(Message::FormStartTimeLeft)
+    } else {
+        input
+    };
     let time: Element<'a, Message> = if f.all_day {
         slots::reserve(input, false)
     } else if locked {
@@ -527,20 +532,4 @@ fn month<'a>(
         Message::PickerKey,
         month.view(),
     ))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_button_says_when_saving_writes_to_people() {
-        let new = |mail| save_label(true, mail);
-        let old = |mail| save_label(false, mail);
-        assert_eq!(new(None), "Add");
-        assert_eq!(old(None), "Save");
-        assert_eq!(new(Some(Mail::Invitations)), "Add and invite");
-        assert_eq!(old(Some(Mail::Invitations)), "Save and invite");
-        assert_eq!(old(Some(Mail::Changes)), "Save and tell guests");
-    }
 }

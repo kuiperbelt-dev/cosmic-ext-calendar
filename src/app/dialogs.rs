@@ -8,7 +8,7 @@ use cosmic::app::Task;
 use cosmic::iced::core::keyboard::{Key, Modifiers, key::Named};
 use cosmic::widget;
 use cosmic::widget::color_picker::ColorPickerUpdate;
-use eds_calendar::ACCOUNTS_INSTALL_COMMAND;
+use eds_calendar::accounts_install_command;
 
 use super::{App, ColorMsg, Message, QuickMsg};
 use crate::editing::{Back, Change, Choice, Dismissed, Pending, choices, step_choice};
@@ -71,7 +71,7 @@ impl App {
             )));
         }
         self.dialog_open
-            .then(|| Message::Copy(ACCOUNTS_INSTALL_COMMAND.to_string()))
+            .then(|| Message::Copy(accounts_install_command().to_string()))
     }
 
     /// A key no widget took while a dialog is up: Enter presses the main button, the arrows move between

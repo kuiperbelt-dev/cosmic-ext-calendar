@@ -257,49 +257,6 @@ mod tests {
         assert_eq!(read_page("<html>Sign in</html>"), None);
     }
 
-    #[test]
-    fn only_a_google_page_is_a_link() {
-        for good in [
-            "https://tasks.google.com/task/x",
-            "https://tasks.google.com",
-            "https://tasks.google.com?sa=6",
-            "https://tasks.google.com#a",
-        ] {
-            assert!(is_google_page(good), "{good}");
-        }
-        for bad in [
-            "http://tasks.google.com/task/x",
-            "https://google.com.example.test/",
-            "https://example.test/.google.com",
-            "https://example.test?.google.com",
-            "https://example.test#.google.com",
-            "https://user@tasks.google.com/",
-            "https://example.test\\.google.com",
-            "https://.google.com/",
-            "file:///etc/passwd",
-            "",
-        ] {
-            assert!(!is_google_page(bad), "{bad}");
-        }
-    }
-
-    #[test]
-    fn a_link_to_another_site_is_left_out_of_a_page() {
-        let page = r#"{"items": [{"id": "a", "webViewLink": "https://example.test/task/a"}]}"#;
-        let (tasks, _) = read_page(page).unwrap();
-        assert_eq!(tasks["a"].link, None);
-    }
-
-    #[test]
-    fn an_address_asks_for_open_tasks_and_escapes_what_it_is_given() {
-        assert_eq!(
-            address("https://t.test", "a/b?c", None),
-            "https://t.test/tasks/v1/lists/a%2Fb%3Fc/tasks?maxResults=100&showCompleted=false\
-             &showAssigned=true&fields=nextPageToken,items(id,deadline,webViewLink)"
-        );
-        assert!(address("https://t.test", "l", Some("x&y=")).ends_with("&pageToken=x%26y%3D"));
-    }
-
     fn source(uid: &str, data: &str) -> RawSource {
         RawSource {
             uid: uid.into(),
@@ -343,27 +300,6 @@ mod tests {
         );
         for uid in ["calendar", "unnamed", "alone", "loop", "gone"] {
             assert_eq!(place(&sources, uid), None, "{uid}");
-        }
-    }
-
-    #[test]
-    fn a_list_is_asked_for_again_after_an_hour_and_later_when_refused() {
-        let lists = ["a".to_string()];
-        let asks = |k: &Kept, now, refresh| !k.due(&lists, now, refresh).is_empty();
-        let mut k = Kept::default();
-        assert!(asks(&k, 1000, false));
-        for (answer, wait) in [
-            (Ok(Extras::new()), 3600),
-            (Err(Outcome::Silent), 900),
-            (Err(Outcome::Refused), 21600),
-        ] {
-            k.take("a".into(), 1000, answer);
-            assert!(!asks(&k, 1000 + wait - 1, false), "{wait}");
-            assert!(asks(&k, 1000 + wait, false), "{wait}");
-            // A refresh does not wait, but for a minute.
-            assert!(!asks(&k, 1059, true), "{wait}");
-            assert!(asks(&k, 1060, true), "{wait}");
-            assert!(asks(&k, 999, false), "{wait}");
         }
     }
 

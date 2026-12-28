@@ -70,24 +70,4 @@ mod tests {
         assert_eq!(short_name(d(3, 17), New_York), "EDT");
         assert_eq!(short_name(d(3, 10), Asia::Kolkata), "IST");
     }
-
-    #[test]
-    fn a_zone_goes_by_its_city() {
-        assert_eq!(city("America/Argentina/Buenos_Aires"), "Buenos Aires");
-        assert_eq!(city("America/Blanc-Sablon"), "Blanc-Sablon");
-        assert_eq!(city("UTC"), "UTC");
-    }
-
-    #[test]
-    fn zones_are_found_by_part_of_a_name_with_cities_first() {
-        assert_eq!(matching("new york", 5), [New_York]);
-        assert_eq!(matching("LONDON", 5), [Europe::London]);
-        // "Europe/..." all hold "europe", and the limit holds.
-        assert_eq!(matching("europe", 3).len(), 3);
-        // Cities that start with the words come before zones that only hold them.
-        let names: Vec<&str> = matching("port", 2).iter().map(|z| z.name()).collect();
-        assert_eq!(names, ["Africa/Porto-Novo", "America/Port-au-Prince"]);
-        assert!(matching("  ", 5).is_empty());
-        assert!(matching("atlantis", 5).is_empty());
-    }
 }

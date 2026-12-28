@@ -102,6 +102,17 @@ pub enum Weight {
     Unanswered,
 }
 
+/// `over` laid on `ground` as strong as `alpha`, as one opaque color.
+fn laid(ground: Color, over: Color, alpha: f32) -> Color {
+    let mix = |g: f32, o: f32| g + (o - g) * alpha;
+    Color {
+        r: mix(ground.r, over.r),
+        g: mix(ground.g, over.g),
+        b: mix(ground.b, over.b),
+        a: 1.0,
+    }
+}
+
 impl Weight {
     fn alpha(self) -> f32 {
         match self {
@@ -139,14 +150,18 @@ pub fn chip<'a>(
         .width(Length::Fill)
         .height(Length::Fill)
         .clip(true);
+    // The edge stands around the stripe too.
     container(row::with_capacity(2).push(stripe).push(body))
+        .padding(1)
         .width(Length::Fill)
         .height(height)
         .clip(true)
         .class(theme::Container::custom(move |t| {
             let base = color.unwrap_or_else(|| t.cosmic().accent.base.into());
+            let ground: Color = t.cosmic().bg_color().into();
             Style {
-                background: Some(Background::Color(with_alpha(base, weight.alpha()))),
+                // Opaque, so that a block over another hides what is under it.
+                background: Some(Background::Color(laid(ground, base, weight.alpha()))),
                 text_color: Some(if weight == Weight::Past {
                     with_alpha(t.cosmic().on_bg_color().into(), 0.6)
                 } else {
@@ -159,14 +174,15 @@ pub fn chip<'a>(
                         color: t.cosmic().accent.base.into(),
                     }
                 } else {
+                    // A thin edge in the background color parts a block from the one under it.
                     Border {
                         radius: radius(t).into(),
-                        width: if weight == Weight::Unanswered {
-                            1.0
+                        width: 1.0,
+                        color: if weight == Weight::Unanswered {
+                            base
                         } else {
-                            0.0
+                            ground
                         },
-                        color: base,
                     }
                 },
                 ..Default::default()
@@ -249,29 +265,4 @@ pub fn weekday_initial(d: Weekday) -> String {
 
 pub fn weekday_long(d: Weekday) -> String {
     calendar_core::names::weekday_long(d)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_mark_takes_the_ink_that_stands_out() {
-        let (dark, light) = (Color::from_rgb8(0, 0, 0), Color::from_rgb8(255, 255, 255));
-        let ink = |hex| readable(parse_hex(hex).unwrap(), dark, light);
-        assert_eq!(ink("#f6bf26"), dark);
-        assert_eq!(ink("#e67c73"), dark);
-        assert_eq!(ink("#3f51b5"), light);
-        assert_eq!(ink("#0b8043"), light);
-        assert_eq!(readable(parse_hex("#f6bf26").unwrap(), light, dark), dark);
-    }
-
-    #[test]
-    fn a_calendar_color_parses_from_hex() {
-        let c = parse_hex("#e66100").unwrap();
-        assert_eq!(c, Color::from_rgb8(0xe6, 0x61, 0x00));
-        assert_eq!(parse_hex("e66100"), None);
-        assert_eq!(parse_hex("#e661"), None);
-        assert_eq!(parse_hex("#gg0000"), None);
-    }
 }

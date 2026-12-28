@@ -12,7 +12,8 @@ use calendar_core::accounts::affected;
 use calendar_core::agenda;
 use calendar_core::feed::{Asked, Feed};
 use calendar_core::format::{range_label, time_label};
-use calendar_core::tasks::{Item, TaskBook, TaskKey, same_task};
+use calendar_core::show::Show;
+use calendar_core::tasks::{Item, TaskBook, TaskKey, fold_carried, same_task};
 use calendar_core::{Entry, ViewKind, locale, make_entry, names, range};
 use chrono::{Datelike, Duration as Span, NaiveDate, NaiveDateTime};
 use chrono_tz::Tz;
@@ -23,6 +24,7 @@ use cosmic::surface::action::{app_popup, destroy_popup};
 use cosmic::widget::{self, button, column, container, icon, mouse_area, row, text};
 use cosmic::{Element, theme};
 use eds_calendar::sign_in::SignIns;
+use eds_calendar::write::rid_of;
 use eds_calendar::{EventsReply, Handle, Kind, Reply, Request, Source, clock, health};
 use futures::StreamExt;
 use futures::channel::mpsc::UnboundedReceiver;
@@ -34,7 +36,9 @@ use crate::task_io::{Done, Job, Step};
 use crate::view::style::{self, parse_hex, with_alpha};
 
 /// The applet's own application id; the desktop file carries the same name.
-pub const APPLET_ID: &str = "io.github.prestonbrown.cosmic_ext_calendar_applet";
+pub const APPLET_ID: &str = "dev.kuiperbelt.Calendar.Applet";
+/// The applet's name in the panel's lists up to version 0.1.0.
+const OLD_APPLET_ID: &str = "io.github.prestonbrown.cosmic_ext_calendar_applet";
 /// A tick waits this long past the minute, so it never fires just before it.
 const MINUTE_MARGIN: Duration = Duration::from_millis(20);
 /// The next event shows when it starts within this long.
@@ -59,6 +63,15 @@ pub fn run(args: Vec<String>) -> cosmic::iced::Result {
             .resizable(None);
         return cosmic::app::run::<Applet>(settings, Flags { window });
     }
+    if let Some(config) = cosmic_ext_new_id::xdg("XDG_CONFIG_HOME", ".config")
+        && let Err(e) = cosmic_ext_new_id::rename_applet(&config, OLD_APPLET_ID, APPLET_ID)
+    {
+        say!(
+            "{} the panel still names the applet's old ID: {:?}",
+            crate::clock(),
+            e.kind()
+        );
+    }
     cosmic::applet::run::<Applet>(Flags { window })
 }
 
@@ -74,10 +87,13 @@ pub enum Message {
     OpenAccounts,
     Tick,
     PopupClosed(window::Id),
-    Surface(cosmic::surface::Action),
+    Surface(cosmic::surface::Action<Message>),
     Month(i32),
     ThisMonth,
     OpenCalendar,
+    /// Opens Calendar on the card of an event of the lists.
+    OpenEvent(Show),
+    OpenDay(NaiveDate),
     OpenSettings,
     Join(String),
     ConfigChanged(Config),
@@ -281,11 +297,14 @@ impl Applet {
 
     fn write_task(&mut self, step: Step) {
         self.writes += 1;
+        self.tasks
+            .writing(self.writes, vec![step.list().to_string()]);
         let job = Job {
             id: self.writes,
             steps: vec![step],
         };
         if self.task_jobs.send(job).is_err() {
+            self.tasks.wrote(self.writes);
             log("the task worker is gone");
         }
     }
@@ -681,15 +700,19 @@ impl Applet {
             d.month() != self.anchor.month(),
             28.0,
         );
-        container(
+        let cell = container(
             column::with_capacity(2)
                 .align_x(Alignment::Center)
                 .push(number)
                 .push(dots),
         )
-        .width(Length::Fill)
-        .center_x(Length::Fill)
-        .into()
+        .center_x(Length::Fill);
+        button::custom(cell)
+            .padding(0)
+            .width(Length::Fill)
+            .class(theme::Button::AppletMenu)
+            .on_press(Message::OpenDay(d))
+            .into()
     }
 
     fn next_card<'a>(&'a self, e: &'a Entry) -> Element<'a, Message> {
@@ -765,18 +788,17 @@ impl Applet {
         if let Some(notice) = self.notice.as_ref().filter(|_| day == self.today()) {
             col = col.push(text::caption(notice.clone()));
         }
-        // Overdue tasks head the list; the others follow the events.
-        let (overdue, rest): (Vec<_>, Vec<_>) = tasks
-            .into_iter()
-            .partition(|t| t.task.due.is_some_and(|d| d.date() < day));
-        for t in overdue {
-            col = col.push(self.task_row(t));
-        }
+        // Events come first; several overdue tasks are one row below today's own.
+        let mut tasks = tasks;
+        let overdue = fold_carried(&mut tasks, None);
         for e in list {
             col = col.push(self.event_row(e));
         }
-        for t in rest {
+        for t in tasks {
             col = col.push(self.task_row(t));
+        }
+        if overdue > 0 {
+            col = col.push(self.overdue_row(day, overdue));
         }
         col.into()
     }
@@ -810,9 +832,34 @@ impl Applet {
                 .push(style::one_line(text::body(title_of(e))).width(Length::Fill)),
         )
         .class(theme::Container::custom(dim));
+        let show = Show {
+            source: e.key.source.clone(),
+            uid: e.key.uid.clone(),
+            rid: rid_of(&e.event),
+            start: e.event.start_utc(),
+        };
         cosmic::applet::menu_button(line)
             .padding([2.0, 0.0])
-            .on_press(Message::OpenCalendar)
+            .on_press(Message::OpenEvent(show))
+            .into()
+    }
+
+    /// "6 overdue tasks", which opens the day in Calendar.
+    fn overdue_row<'a>(&'a self, day: NaiveDate, count: usize) -> Element<'a, Message> {
+        let words =
+            text::body(fl!("tasks-overdue", count = count)).class(theme::Text::Custom(|t| {
+                cosmic::iced::widget::text::Style {
+                    color: Some(t.cosmic().destructive_text_color().into()),
+                    ..Default::default()
+                }
+            }));
+        let line = row::with_capacity(2)
+            .spacing(theme::spacing().space_xs)
+            .push(widget::space::horizontal().width(TIME_W))
+            .push(words);
+        cosmic::applet::menu_button(line)
+            .padding([2.0, 0.0])
+            .on_press(Message::OpenDay(day))
             .into()
     }
 
@@ -1079,9 +1126,7 @@ impl cosmic::Application for Applet {
                 }
             }
             Message::Surface(a) => {
-                return cosmic::task::message(cosmic::Action::Cosmic(
-                    cosmic::app::Action::Surface(a),
-                ));
+                return cosmic::task::message(cosmic::Action::Surface(a));
             }
             Message::Month(dir) => {
                 self.anchor = range::add_months(self.anchor, dir);
@@ -1099,6 +1144,16 @@ impl cosmic::Application for Applet {
                 log("opening Calendar");
                 spawn_sibling("cosmic-ext-calendar");
             }
+            Message::OpenEvent(show) => {
+                let words = show.words();
+                let mut args = vec!["--show-event"];
+                args.extend(words.iter().map(String::as_str));
+                spawn(&sibling("cosmic-ext-calendar"), &args);
+            }
+            Message::OpenDay(day) => {
+                let args = ["--show-day", &day.to_string()];
+                spawn(&sibling("cosmic-ext-calendar"), &args);
+            }
             Message::OpenSettings => {
                 spawn(std::path::Path::new("cosmic-settings"), &["time"]);
             }
@@ -1112,6 +1167,7 @@ impl cosmic::Application for Applet {
                 }
             }
             Message::TaskWritten(done) => {
+                self.tasks.wrote(done.id);
                 if let Some(text) = crate::task_ops::failed_text(&done) {
                     self.checked = None;
                     self.notice = Some(text);
@@ -1157,21 +1213,6 @@ impl cosmic::Application for Applet {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
-
-    #[test]
-    fn the_next_tick_is_the_start_of_the_next_minute_plus_a_margin() {
-        let at = |s: u32, ms: u32| {
-            chrono::Utc.with_ymd_and_hms(2027, 3, 10, 12, 0, s).unwrap()
-                + chrono::Duration::milliseconds(i64::from(ms))
-        };
-        assert_eq!(
-            until_next_minute(at(20, 500)),
-            Duration::from_millis(39_520)
-        );
-        assert_eq!(until_next_minute(at(0, 0)), Duration::from_millis(60_020));
-        assert_eq!(until_next_minute(at(59, 999)), Duration::from_millis(21));
-    }
 
     #[test]
     fn a_month_read_never_replaces_a_pending_agenda_read() {

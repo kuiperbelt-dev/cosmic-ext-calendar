@@ -9,10 +9,12 @@ use cosmic_ext_calendar::app::{App, Cli, DEFAULT_SIZE};
 
 const USAGE: &str = "usage: cosmic-ext-calendar
        cosmic-ext-calendar --show-event SOURCE UID RID START
+       cosmic-ext-calendar --show-day YYYY-MM-DD
        cosmic-ext-calendar --version | --help";
 
 fn main() {
     cosmic_ext_calendar::install_panic_hook();
+    cosmic_ext_calendar::take_over();
     // `args()` panics on text that is not UTF-8, and would print it.
     let args: Vec<String> = match std::env::args_os()
         .skip(1)
@@ -38,6 +40,13 @@ fn main() {
         }
         Some("--show-event") => match Show::parse(&args[1..]) {
             Some(show) => flags = Cli::show_event(&show),
+            None => {
+                say!("{USAGE}");
+                std::process::exit(2);
+            }
+        },
+        Some("--show-day") => match args.get(1).and_then(|d| d.parse().ok()) {
+            Some(day) => flags = Cli::show_day(day),
             None => {
                 say!("{USAGE}");
                 std::process::exit(2);

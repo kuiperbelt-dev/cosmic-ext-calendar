@@ -7,8 +7,9 @@ use calendar_core::rows;
 use calendar_core::tasks::{Item, place};
 use calendar_core::zones;
 use chrono::{Datelike, NaiveDate, Timelike};
+use cosmic::iced::advanced::text::{Ellipsize, EllipsizeHeightLimit, Wrapping};
 use cosmic::iced::widget::container::Style;
-use cosmic::iced::widget::stack;
+use cosmic::iced::widget::{responsive, stack};
 use cosmic::iced::{Alignment, Background, Border, Length};
 use cosmic::widget::{self, column, container, icon, mouse_area, row, text};
 use cosmic::{Element, theme};
@@ -30,6 +31,9 @@ pub const BAR_GAP: f32 = 2.0;
 const MIN_CHIP_H: f32 = 22.0;
 /// Events with at least this much height get a second line for the time.
 const TWO_LINE_H: f32 = 40.0;
+/// A block narrower than this inside, in pixels, has no room for a title and marks beside each other.
+const NARROW_BLOCK_W: f32 = 76.0;
+const TEXT_LINE_H: f32 = 17.0;
 const NOW_DOT: f32 = 10.0;
 /// The strip at the bottom of an event that resizes it.
 const EDGE_H: f32 = 6.0;
@@ -62,7 +66,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .push(
             widget::scrollable(hours(app, &layout))
                 .id(app.scroll_id.clone())
-                .on_scroll(|v| Message::Scrolled(v.absolute_offset().y))
+                .on_scroll(|v| Message::Scrolled(v.absolute_offset().y, v.bounds().height))
                 .height(Length::Fill),
         )
         .into()
@@ -440,21 +444,13 @@ fn slot_layer<'a>(app: &'a App, day: NaiveDate, s: &Slot) -> Element<'a, Message
     let y = s.start as f32 / 60.0 * HOUR_H;
     let h = ((s.end - s.start) as f32 / 60.0 * HOUR_H - 2.0).max(MIN_CHIP_H);
     let past = app.model.is_past(e);
-    let times = range_label(e.start.time(), e.end.time(), app.clock24);
-    let mut title = row::with_capacity(3)
-        .spacing(4.0)
-        .align_y(Alignment::Center)
-        .push(one_line(text::caption_heading(popover::title_of(e))).width(Length::Fill));
-    if !e.event.conference.is_empty() {
-        title = title.push(icon::from_name("camera-video-symbolic").size(12));
-    }
-    if e.event.repeats {
-        title = title.push(icon::from_name("media-playlist-repeat-symbolic").size(12));
-    }
-    let mut body = column::with_capacity(2).push(title);
-    if h >= TWO_LINE_H {
-        body = body.push(one_line(text::caption(times)));
-    }
+    let body = block_text(
+        popover::title_of(e),
+        range_label(e.start.time(), e.end.time(), app.clock24),
+        !e.event.conference.is_empty(),
+        e.event.repeats,
+        h,
+    );
     let selected = app.ringed(&e.key);
     let weight = if past {
         Weight::Past
@@ -464,7 +460,7 @@ fn slot_layer<'a>(app: &'a App, day: NaiveDate, s: &Slot) -> Element<'a, Message
         Weight::Normal
     };
     let c = chip(
-        body.into(),
+        body,
         entry_color(app, e),
         weight,
         selected,
@@ -485,12 +481,57 @@ fn slot_layer<'a>(app: &'a App, day: NaiveDate, s: &Slot) -> Element<'a, Message
         r = r.push(widget::space::horizontal().width(Length::FillPortion(left)));
     }
     r = r.push(container(clickable).width(Length::FillPortion(width)));
+    let right = 1000u16.saturating_sub(left + width);
+    // Thirds round up and down; a sliver of one is no room.
+    if right > 1 {
+        r = r.push(widget::space::horizontal().width(Length::FillPortion(right)));
+    }
     container(r)
         .padding([y, 2.0, 0.0, 3.0])
         .width(Length::Fill)
         .height(Length::Fill)
         .align_y(Alignment::Start)
         .into()
+}
+
+/// The words of an event's block `height` high. A block too narrow for its title and more gives all its lines
+/// to the title; otherwise the marks stand beside it and the times under it.
+fn block_text<'a>(
+    title: String,
+    times: String,
+    meeting: bool,
+    repeats: bool,
+    height: f32,
+) -> Element<'a, Message> {
+    responsive(move |size| {
+        let words = text::caption_heading(title.clone());
+        if size.width < NARROW_BLOCK_W {
+            let lines = ((height - 4.0) / TEXT_LINE_H).floor().max(1.0) as usize;
+            return words
+                .wrapping(Wrapping::WordOrGlyph)
+                .ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(lines)))
+                .width(Length::Fill)
+                .into();
+        }
+        let mut first = row::with_capacity(3)
+            .spacing(4.0)
+            .align_y(Alignment::Center)
+            .push(one_line(words).width(Length::Fill));
+        for (on, mark) in [
+            (meeting, "camera-video-symbolic"),
+            (repeats, "media-playlist-repeat-symbolic"),
+        ] {
+            if on {
+                first = first.push(icon::from_name(mark).size(12));
+            }
+        }
+        let mut body = column::with_capacity(2).push(first);
+        if height >= TWO_LINE_H {
+            body = body.push(one_line(text::caption(times.clone())));
+        }
+        body.into()
+    })
+    .into()
 }
 
 /// `block`, `height` high, with a strip along its bottom that drags the end.

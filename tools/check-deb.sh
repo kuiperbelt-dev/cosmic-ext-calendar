@@ -34,16 +34,20 @@ echo "--- files"
 dpkg -L $packages | grep . | sort > /tmp/files
 dpkg-query -W -f="\${Conffiles}\n" $packages | awk "NF {print \$1}" > /tmp/conffiles
 echo "conffiles: $(tr "\n" " " < /tmp/conffiles)"
-id=io.github.prestonbrown.cosmic_ext_calendar
+id=dev.kuiperbelt.Calendar
+old=io.github.prestonbrown.cosmic_ext_calendar
 for f in /usr/bin/cosmic-ext-calendar /usr/bin/cosmic-ext-calendar-applet /usr/bin/cosmic-ext-alerts \
     /usr/share/applications/$id.desktop \
-    /usr/share/applications/${id}_applet.desktop \
+    /usr/share/applications/$id.Applet.desktop \
+    /usr/share/applications/$old.desktop \
+    /usr/share/applications/${old}_applet.desktop \
     /usr/share/icons/hicolor/scalable/apps/$id.svg \
     /usr/share/icons/hicolor/symbolic/apps/$id-symbolic.svg \
     /usr/share/metainfo/$id.metainfo.xml \
     /usr/lib/systemd/user/cosmic-ext-alerts.service \
+    /usr/share/dbus-1/services/dev.kuiperbelt.Alerts.service \
     /usr/share/dbus-1/services/io.github.prestonbrown.cosmic_ext_alerts.service \
-    /etc/xdg/autostart/io.github.prestonbrown.cosmic_ext_alerts.desktop \
+    /etc/xdg/autostart/dev.kuiperbelt.Alerts.desktop \
     /usr/share/doc/cosmic-ext-calendar/copyright \
     /usr/share/doc/cosmic-ext-alerts/copyright; do
     test -e "$f" || { echo "missing $f"; exit 1; }

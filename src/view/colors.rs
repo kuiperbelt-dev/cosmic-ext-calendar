@@ -82,8 +82,7 @@ fn more_style(visible: bool) -> theme::Button {
         s.text_color = Some(if shown || focused {
             c.on_bg_color().into()
         } else {
-            // The renderer draws see-through text solid, so it takes the ground's color.
-            c.bg_color().into()
+            Color::TRANSPARENT
         });
         if over {
             s.background = Some(Background::Color(c.bg_component_color().into()));

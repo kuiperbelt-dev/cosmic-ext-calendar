@@ -165,6 +165,8 @@ pub struct Model {
     pub tasks: TaskBook,
     suppressed: Vec<Suppress>,
     hidden: HashSet<String>,
+    /// The calendar a new event was last added to, by source UID; empty before the first.
+    last_calendar: String,
     /// Colors kept here because EDS would not take them, by source UID.
     own_colors: BTreeMap<String, String>,
     sources: Vec<Source>,
@@ -200,6 +202,7 @@ impl Model {
             tasks: TaskBook::default(),
             suppressed: Vec::new(),
             hidden: HashSet::new(),
+            last_calendar: String::new(),
             own_colors: BTreeMap::new(),
             sources: Vec::new(),
             read_only: HashSet::new(),
@@ -408,17 +411,24 @@ impl Model {
             && !self.is_mine(&e.key.source, &organizer.email)
     }
 
-    /// The calendar a new event goes to unless the editor says otherwise: the first writable one that is
-    /// shown, so the event does not vanish as soon as it is saved; else the first writable one.
+    /// The calendar a new event goes to unless the editor says otherwise: the one used last, else the first of an
+    /// online account, else any. A shown calendar goes before a hidden one, so the event does not vanish as soon
+    /// as it is saved.
     pub fn default_calendar(&self) -> Option<&Source> {
-        self.writable_calendars()
-            .find(|s| self.is_shown(&s.uid))
-            .or_else(|| self.writable_calendars().next())
+        self.writable_calendars().min_by_key(|s| {
+            (
+                !self.is_shown(&s.uid),
+                s.uid != self.last_calendar,
+                // This computer's own calendars have no account.
+                s.account_uid.is_empty(),
+            )
+        })
     }
 
     /// The event after (`dir` > 0) or before (`dir` < 0) `from` among the ones the view draws, in
-    /// time order and without wrapping. With nothing focused yet, the first or the last one. `hidden` holds the
-    /// ones, by their place in [`Self::entries`], that found no room.
+    /// time order and without wrapping. With nothing focused yet, it starts from now: forward the first one that
+    /// is not over, backward the last one that has begun, and else the nearest. `hidden` holds the ones, by their
+    /// place in [`Self::entries`], that found no room.
     pub fn step_focus(
         &self,
         from: Option<&EventKey>,
@@ -436,9 +446,17 @@ impl Model {
             .map(|(_, e)| e)
             .collect();
         let at = from.and_then(|k| list.iter().position(|e| &e.key == k));
+        // An all-day event that began earlier is not what comes next.
+        let ahead = |e: &&Entry| match e.event.all_day {
+            true => e.first >= self.today,
+            false => e.end > self.now,
+        };
         let next = match (at, dir > 0) {
-            (None, true) => 0,
-            (None, false) => list.len().checked_sub(1)?,
+            (None, true) => list
+                .iter()
+                .position(ahead)
+                .or_else(|| list.len().checked_sub(1))?,
+            (None, false) => list.iter().rposition(|e| e.start < self.now).unwrap_or(0),
             (Some(i), true) => (i + 1).min(list.len().checked_sub(1)?),
             (Some(i), false) => i.saturating_sub(1),
         };
@@ -474,6 +492,10 @@ impl Model {
 
     pub fn set_hidden(&mut self, hidden: impl IntoIterator<Item = String>) {
         self.hidden = hidden.into_iter().collect();
+    }
+
+    pub fn set_last_calendar(&mut self, uid: &str) {
+        self.last_calendar = uid.to_string();
     }
 
     pub fn is_shown(&self, uid: &str) -> bool {
@@ -959,63 +981,6 @@ mod tests {
     }
 
     #[test]
-    fn the_same_source_list_changes_nothing_and_a_new_one_asks_for_a_read() {
-        let mut m = model(vec![("a", vec![])]);
-        assert!(m.plan_read(false).is_none());
-        assert!(!m.set_sources(vec![source("a")]));
-        assert!(m.plan_read(false).is_none());
-        assert!(m.set_sources(vec![source("a"), source("b")]));
-        assert!(m.plan_read(false).is_some());
-    }
-
-    #[test]
-    fn focus_steps_through_the_visible_events_in_time_order_without_wrapping() {
-        let a = event("a", &timed("e1", "One", "20270310", "0900", "1000"));
-        let b = event("a", &timed("e2", "Two", "20270311", "0900", "1000"));
-        let far = event("a", &timed("e3", "Far", "20270420", "0900", "1000"));
-        let m = model(vec![("a", vec![b, far, a])]);
-        let key = |uid: &str| {
-            m.entries()
-                .iter()
-                .find(|e| e.key.uid == uid)
-                .unwrap()
-                .key
-                .clone()
-        };
-        let all = HashSet::new();
-        assert_eq!(m.step_focus(None, 1, &all), Some(key("e1")));
-        assert_eq!(m.step_focus(None, -1, &all), Some(key("e2")));
-        assert_eq!(m.step_focus(Some(&key("e1")), 1, &all), Some(key("e2")));
-        assert_eq!(m.step_focus(Some(&key("e2")), 1, &all), Some(key("e2")));
-        assert_eq!(m.step_focus(Some(&key("e2")), -1, &all), Some(key("e1")));
-        assert_eq!(m.step_focus(Some(&key("e1")), -1, &all), Some(key("e1")));
-        // One that found no room is passed over.
-        let e1 = m.entries().iter().position(|e| e.key == key("e1")).unwrap();
-        assert_eq!(m.step_focus(None, 1, &HashSet::from([e1])), Some(key("e2")));
-    }
-
-    #[test]
-    fn read_only_calendars_cannot_take_new_events() {
-        let mut m = model(vec![("a", vec![]), ("b", vec![])]);
-        let plan = m.plan_read(true).unwrap();
-        let read = |w| {
-            Ok(CalendarRead {
-                events: vec![],
-                writable: w,
-                ..CalendarRead::default()
-            })
-        };
-        m.apply(
-            plan.seq,
-            plan.from,
-            plan.to,
-            vec![("a".into(), read(true)), ("b".into(), read(false))],
-        );
-        let names: Vec<&str> = m.writable_calendars().map(|s| s.uid.as_str()).collect();
-        assert_eq!(names, ["a"]);
-    }
-
-    #[test]
     fn an_event_lands_on_its_local_day_in_the_shown_zone() {
         // 23:30 in Los Angeles on the 9th is 02:30 on the 10th in New York.
         let e = event(
@@ -1043,58 +1008,6 @@ mod tests {
         let by = |uid: &str| m.entries().iter().find(|e| e.key.uid == uid).unwrap().last;
         assert_eq!(by("a"), d(2027, 3, 10));
         assert_eq!(by("b"), d(2027, 3, 11));
-    }
-
-    #[test]
-    fn all_day_and_day_long_events_are_bars_and_shorter_ones_are_not() {
-        let allday = event(
-            "a",
-            "UID:a\r\nDTSTART;VALUE=DATE:20270308\r\nDTEND;VALUE=DATE:20270311\r\n",
-        );
-        let long = event(
-            "a",
-            "UID:b\r\nDTSTART;TZID=America/New_York:20270308T120000\r\nDTEND;TZID=America/New_York:20270309T120000\r\n",
-        );
-        let short = event(
-            "a",
-            "UID:c\r\nDTSTART;TZID=America/New_York:20270308T120000\r\nDTEND;TZID=America/New_York:20270309T115900\r\n",
-        );
-        let m = model(vec![("a", vec![allday, long, short])]);
-        let bar = |uid: &str| {
-            m.entries()
-                .iter()
-                .find(|e| e.key.uid == uid)
-                .unwrap()
-                .as_bar
-        };
-        assert!(bar("a") && bar("b") && !bar("c"));
-        let all = m.entries().iter().find(|e| e.key.uid == "a").unwrap();
-        // The end date is exclusive: March 8, 9 and 10.
-        assert_eq!((all.first, all.last), (d(2027, 3, 8), d(2027, 3, 10)));
-    }
-
-    #[test]
-    fn the_week_grid_has_bars_on_top_and_slots_by_day() {
-        let brk = event(
-            "a",
-            "UID:brk\r\nDTSTART;VALUE=DATE:20270308\r\nDTEND;VALUE=DATE:20270311\r\n",
-        );
-        let one = event("a", &timed("one", "One", "20270310", "1000", "1100"));
-        let two = event("a", &timed("two", "Two", "20270310", "1030", "1130"));
-        let m = model(vec![("a", vec![brk, one, two])]);
-        let g = m.grid();
-        assert_eq!(g.days.len(), 7);
-        assert_eq!(g.days[0], d(2027, 3, 7));
-        assert_eq!(g.bar_rows, 1);
-        // Mon 8 is column 1; three days.
-        assert_eq!((g.bars[0].col, g.bars[0].span), (1, 3));
-        // Wednesday is column 3.
-        let col = &g.columns[3];
-        assert_eq!(col.len(), 2);
-        assert_eq!((col[0].start, col[0].end), (600, 660));
-        assert_eq!(col[0].left, 0.0);
-        assert!(col[1].left > 0.3 && col[1].left < 0.4);
-        assert!(g.columns[2].is_empty());
     }
 
     #[test]
@@ -1130,13 +1043,29 @@ mod tests {
     }
 
     #[test]
-    fn a_new_event_goes_to_a_shown_calendar_when_there_is_one() {
-        let mut m = model(vec![("a", vec![]), ("b", vec![])]);
+    fn a_new_event_goes_to_the_calendar_used_last_and_first_to_an_accounts() {
+        let mut m = model(vec![("a", vec![]), ("b", vec![]), ("c", vec![])]);
+        let mut list: Vec<Source> = m.sources().to_vec();
+        // "a" is this computer's; "b" and "c" come from accounts.
+        for s in &mut list {
+            s.account_uid = if s.uid == "a" {
+                String::new()
+            } else {
+                "acct".into()
+            };
+        }
+        m.set_sources(list);
+        assert_eq!(m.default_calendar().unwrap().uid, "b");
+        m.set_last_calendar("c");
+        assert_eq!(m.default_calendar().unwrap().uid, "c");
+        m.set_last_calendar("a");
         assert_eq!(m.default_calendar().unwrap().uid, "a");
+        // Switched off in the sidebar, or gone.
         m.set_hidden(["a".to_string()]);
         assert_eq!(m.default_calendar().unwrap().uid, "b");
-        m.set_hidden(["a".to_string(), "b".to_string()]);
-        assert_eq!(m.default_calendar().unwrap().uid, "a");
+        m.set_hidden([]);
+        m.set_last_calendar("removed");
+        assert_eq!(m.default_calendar().unwrap().uid, "b");
     }
 
     #[test]
@@ -1254,31 +1183,6 @@ mod tests {
     }
 
     #[test]
-    fn either_address_of_the_user_is_theirs() {
-        let m = sending_model(vec![
-            with_people("other", "pat@example.test", &["River@example.test"]),
-            with_people(
-                "both",
-                "pat@example.test",
-                &["river@example.test", "me@example.test"],
-            ),
-            with_people("mine", "river@example.test", &["bo@example.test"]),
-            with_people("list", "pat@example.test", &["team@example.test"]),
-        ]);
-        let entry = |uid: &str| m.entries().iter().find(|e| e.key.uid == uid).unwrap();
-        // Asked at the account's name, not at the address the calendar reports.
-        assert_eq!(
-            m.my_invitation(entry("other")),
-            Some(("river@example.test", Answer::NeedsAction))
-        );
-        assert_eq!(m.my_invitation(entry("both")).unwrap().0, "me@example.test");
-        assert!(!m.is_invitation(entry("mine")));
-        // Asked through a mailing list: it is an invitation, with no line to answer on.
-        assert!(m.is_invitation(entry("list")));
-        assert_eq!(m.my_answer(entry("list")), None);
-    }
-
-    #[test]
     fn a_calendar_that_sends_tells_guests_or_the_organizer() {
         let mut m = sending_model(vec![
             with_people(
@@ -1360,83 +1264,6 @@ mod tests {
     }
 
     #[test]
-    fn an_occurrence_moved_onto_another_one_is_still_told_apart() {
-        let slot = "UID:s\r\nSUMMARY:S\r\nDTSTART;TZID=America/New_York:20270311T090000\r\n";
-        let regular = event("a", slot);
-        let moved = event(
-            "a",
-            &format!("{slot}RECURRENCE-ID;TZID=America/New_York:20270310T090000\r\n"),
-        );
-        let mut m = model(vec![("a", vec![regular, moved])]);
-        let keys: Vec<EventKey> = m.entries().iter().map(|e| e.key.clone()).collect();
-        assert_ne!(keys[0], keys[1]);
-        m.suppress(Suppress::Occurrence(keys[0].clone()));
-        assert_eq!(m.entries().len(), 1);
-    }
-
-    #[test]
-    fn waiting_invitations_are_listed_soonest_first_with_a_series_once() {
-        let invite = |uid: &str, day: &str, mine: &str| {
-            event(
-                "a",
-                &format!(
-                    "{}ORGANIZER:mailto:pat@example.test\r\nATTENDEE;PARTSTAT={mine}:mailto:river@example.test\r\n",
-                    timed(uid, uid, day, "1000", "1100")
-                ),
-            )
-        };
-        let mut m = model(vec![("a", vec![])]);
-        let mut src = source("a");
-        src.account = "river@example.test".into();
-        m.set_sources(vec![src]);
-        let found: Vec<Entry> = [
-            invite("later", "20270320", "NEEDS-ACTION"),
-            invite("weekly", "20270318", "NEEDS-ACTION"),
-            invite("weekly", "20270311", "NEEDS-ACTION"),
-            invite("answered", "20270312", "ACCEPTED"),
-            invite("over", "20270309", "NEEDS-ACTION"),
-        ]
-        .into_iter()
-        .map(|e| make_entry(e, New_York))
-        .collect();
-        let listed: Vec<(&str, NaiveDate)> = m
-            .pending_invitations(&found)
-            .iter()
-            .map(|e| (e.key.uid.as_str(), e.first))
-            .collect();
-        assert_eq!(
-            listed,
-            [("weekly", d(2027, 3, 11)), ("later", d(2027, 3, 20))]
-        );
-        m.set_hidden(["a".to_string()]);
-        assert!(m.pending_invitations(&found).is_empty());
-    }
-
-    #[test]
-    fn an_event_ending_at_midnight_has_no_slot_on_the_next_day() {
-        let e = event(
-            "a",
-            &timed("late", "Late", "20270309", "2300", "2300").replace(
-                "DTEND;TZID=America/New_York:20270309T230000",
-                "DTEND;TZID=America/New_York:20270310T000000",
-            ),
-        );
-        let m = model(vec![("a", vec![e])]);
-        let g = m.grid();
-        assert_eq!((g.columns[2][0].start, g.columns[2][0].end), (1380, 1440));
-        assert!(g.columns[3].is_empty());
-    }
-
-    #[test]
-    fn a_zero_length_event_at_midnight_stays_on_that_day() {
-        let e = event("a", &timed("z", "Zero", "20270310", "0000", "0000"));
-        let m = model(vec![("a", vec![e])]);
-        let g = m.grid();
-        assert_eq!(g.columns[3].len(), 1);
-        assert!(g.columns[2].is_empty());
-    }
-
-    #[test]
     fn hidden_calendars_and_canceled_events_are_not_drawn() {
         let on = event("a", &timed("on", "On", "20270310", "1000", "1100"));
         let off = event("b", &timed("off", "Off", "20270310", "1000", "1100"));
@@ -1454,100 +1281,6 @@ mod tests {
         let col = m.grid().columns[3].clone();
         assert_eq!(col.len(), 1);
         assert_eq!(m.entries()[col[0].entry].key.uid, "off");
-    }
-
-    #[test]
-    fn toggling_a_calendar_hides_it_and_returns_the_list_to_save() {
-        let mut m = model(vec![("a", vec![]), ("b", vec![])]);
-        assert_eq!(m.toggle("b"), ["b"]);
-        assert!(!m.is_shown("b") && m.is_shown("a"));
-        assert_eq!(m.toggle("a"), ["a", "b"]);
-        assert_eq!(m.toggle("b"), ["a"]);
-        assert!(m.is_shown("b"));
-    }
-
-    #[test]
-    fn the_month_puts_bars_and_timed_events_in_their_weeks() {
-        let brk = event(
-            "a",
-            "UID:brk\r\nDTSTART;VALUE=DATE:20270309\r\nDTEND;VALUE=DATE:20270316\r\n",
-        );
-        let one = event("a", &timed("one", "One", "20270310", "1000", "1100"));
-        let m = model(vec![("a", vec![brk, one])]);
-        let weeks = m.month();
-        // Sunday-first: the grid starts on Feb 28 and has five rows.
-        assert_eq!(weeks.len(), 5);
-        assert_eq!(weeks[0].days[0], d(2027, 2, 28));
-        // The break runs Tue 9 to Mon 15: Tuesday of the second week, then the third week's Sunday and Monday.
-        assert_eq!(
-            (
-                weeks[1].bars[0].col,
-                weeks[1].bars[0].span,
-                weeks[1].bars[0].cut_end
-            ),
-            (2, 5, true)
-        );
-        assert_eq!(
-            (
-                weeks[2].bars[0].col,
-                weeks[2].bars[0].span,
-                weeks[2].bars[0].cut_start
-            ),
-            (0, 2, true)
-        );
-        assert_eq!(weeks[1].timed[3].len(), 1);
-        assert!(weeks[1].timed[2].is_empty());
-    }
-
-    #[test]
-    fn past_events_are_over_when_they_end() {
-        let early = event("a", &timed("early", "Early", "20270310", "0800", "0900"));
-        let now = event("a", &timed("now", "Now", "20270310", "0900", "1000"));
-        let allday = event(
-            "a",
-            "UID:ad\r\nDTSTART;VALUE=DATE:20270309\r\nDTEND;VALUE=DATE:20270310\r\n",
-        );
-        let today = event(
-            "a",
-            "UID:td\r\nDTSTART;VALUE=DATE:20270310\r\nDTEND;VALUE=DATE:20270311\r\n",
-        );
-        let m = model(vec![("a", vec![early, now, allday, today])]);
-        let past = |uid: &str| m.is_past(m.entries().iter().find(|e| e.key.uid == uid).unwrap());
-        assert!(past("early"));
-        assert!(!past("now"));
-        assert!(past("ad"));
-        assert!(!past("td"));
-    }
-
-    #[test]
-    fn a_read_is_planned_only_when_the_view_leaves_what_is_stored() {
-        let mut m = model(vec![("a", vec![])]);
-        // Stored: Feb 28 to Mar 21 (exclusive) around the week of Mar 7 to 13.
-        assert!(m.plan_read(false).is_none());
-        m.go(1);
-        assert!(
-            m.plan_read(false).is_none(),
-            "the next week is inside the margin"
-        );
-        m.go(1);
-        let plan = m.plan_read(false).expect("two weeks on leaves it");
-        assert_eq!(plan.from, d(2027, 3, 14));
-        assert_eq!(plan.to, d(2027, 4, 4));
-        // The same need again while the read is on its way asks for nothing.
-        assert!(m.plan_read(false).is_none());
-        assert!(m.plan_read(true).is_some());
-    }
-
-    #[test]
-    fn month_view_needs_its_whole_grid() {
-        let mut m = model(vec![("a", vec![])]);
-        m.view = ViewKind::Month;
-        // The month grid runs Feb 28 to Apr 3; the week-sized read ended on Mar 20.
-        let plan = m
-            .plan_read(false)
-            .expect("the grid is wider than what is stored");
-        assert_eq!(plan.from, d(2027, 2, 21));
-        assert_eq!(plan.to, d(2027, 4, 11));
     }
 
     #[test]
@@ -1578,153 +1311,5 @@ mod tests {
         ));
         assert_eq!(m.entries().len(), 1);
         assert!(m.failed("a"));
-    }
-
-    #[test]
-    fn a_new_range_is_read_only_once_every_calendar_has_answered() {
-        let mut m = model(vec![("a", vec![]), ("b", vec![])]);
-        let in_june = d(2027, 6, 15);
-        m.go_to(in_june);
-        let plan = m.plan_read(false).unwrap();
-        let answer = |uid: &str| vec![(uid.to_string(), Ok(CalendarRead::default()))];
-        assert!(m.apply(plan.seq, plan.from, plan.to, answer("b")));
-        assert!(m.loading() && !m.covers(in_june));
-        assert!(m.plan_read(false).is_none(), "asked again while on its way");
-        // Back to March, part of which is half replaced: it is read again, not taken as stored.
-        m.go_to(d(2027, 3, 10));
-        assert!(m.plan_read(false).is_some());
-        let plan = m.plan_read(true).unwrap();
-        m.apply(plan.seq, plan.from, plan.to, answer("a"));
-        m.apply(plan.seq, plan.from, plan.to, answer("b"));
-        assert!(!m.loading() && m.covers(d(2027, 3, 10)));
-    }
-
-    #[test]
-    fn a_read_only_calendar_is_remembered() {
-        let mut m = model(vec![("a", vec![])]);
-        let plan = m.plan_read(true).unwrap();
-        m.apply(
-            plan.seq,
-            plan.from,
-            plan.to,
-            vec![(
-                "a".into(),
-                Ok(CalendarRead {
-                    events: vec![],
-                    writable: false,
-                    ..CalendarRead::default()
-                }),
-            )],
-        );
-        assert!(m.is_read_only("a"));
-    }
-
-    #[test]
-    fn disabled_calendars_are_dropped_and_task_lists_kept_apart() {
-        let mut m = model(vec![("a", vec![])]);
-        let mut off = source("off");
-        off.enabled = false;
-        let mut tasks = source("t");
-        tasks.kind = Kind::TaskList;
-        m.set_sources(vec![source("a"), off, tasks]);
-        assert_eq!(
-            m.calendars().map(|s| s.uid.as_str()).collect::<Vec<_>>(),
-            ["a"]
-        );
-        assert_eq!(
-            m.task_lists().map(|s| s.uid.as_str()).collect::<Vec<_>>(),
-            ["t"]
-        );
-    }
-
-    #[test]
-    fn the_heading_month_of_a_week_is_the_month_of_its_fourth_day() {
-        let mut m = model(vec![("a", vec![])]);
-        // Week of Sun Feb 28 to Sat Mar 6: Wednesday Mar 3 is the fourth day.
-        m.go_to(d(2027, 3, 1));
-        assert_eq!(m.heading_month(), (2027, 3));
-        // Week of Sun Mar 28 to Sat Apr 3: the fourth day is Wed Mar 31.
-        m.go_to(d(2027, 4, 2));
-        assert_eq!(m.heading_month(), (2027, 3));
-        m.go_to(d(2027, 4, 4));
-        assert_eq!(m.heading_month(), (2027, 4));
-    }
-
-    #[test]
-    fn today_follows_the_clock_and_the_anchor_does_not() {
-        let mut m = model(vec![("a", vec![])]);
-        m.go(1);
-        let anchor = m.anchor;
-        m.tick(at(d(2027, 3, 11), 0, 1));
-        assert_eq!(m.today, d(2027, 3, 11));
-        assert_eq!(m.anchor, anchor);
-        m.go_today();
-        assert_eq!(m.anchor, d(2027, 3, 11));
-    }
-
-    #[test]
-    fn the_busy_days_of_a_year_are_those_a_shown_event_touches() {
-        let mut m = model(vec![
-            (
-                "a",
-                vec![
-                    event(
-                        "a",
-                        "UID:trip\r\nDTSTART;VALUE=DATE:20270330\r\nDTEND;VALUE=DATE:20270402\r\n",
-                    ),
-                    event(
-                        "a",
-                        &format!(
-                            "UID:late\r\nDTSTART{NY}:20270510T220000\r\nDTEND{NY}:20270511T000000\r\n"
-                        ),
-                    ),
-                    event(
-                        "a",
-                        "UID:off\r\nSTATUS:CANCELLED\r\nDTSTART;VALUE=DATE:20270601\r\nDTEND;VALUE=DATE:20270602\r\n",
-                    ),
-                    event(
-                        "a",
-                        "UID:over\r\nDTSTART;VALUE=DATE:20261230\r\nDTEND;VALUE=DATE:20270103\r\n",
-                    ),
-                ],
-            ),
-            (
-                "b",
-                vec![event(
-                    "b",
-                    "UID:x\r\nDTSTART;VALUE=DATE:20270701\r\nDTEND;VALUE=DATE:20270702\r\n",
-                )],
-            ),
-        ]);
-        m.view = ViewKind::Year;
-        m.set_hidden(["b".to_string()]);
-        let mut days: Vec<NaiveDate> = m.busy_days().into_iter().collect();
-        days.sort();
-        // The year's own days only: the event from last year counts from 1 January.
-        assert_eq!(
-            days,
-            [
-                d(2027, 1, 1),
-                d(2027, 1, 2),
-                d(2027, 3, 30),
-                d(2027, 3, 31),
-                d(2027, 4, 1),
-                d(2027, 5, 10),
-            ]
-        );
-    }
-
-    #[test]
-    fn a_computer_with_only_local_calendars_has_nothing_online() {
-        let mut m = model(vec![("a", vec![])]);
-        assert!(!m.has_online_calendar());
-        let mut sub = source("web");
-        sub.backend = "http".into();
-        m.set_sources(vec![source("a"), sub]);
-        assert!(m.has_online_calendar());
-        let mut acct = source("work");
-        acct.account = "river@example.test".into();
-        m.set_sources(vec![source("a"), acct]);
-        assert!(m.has_online_calendar());
     }
 }

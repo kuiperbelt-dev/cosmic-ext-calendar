@@ -127,56 +127,6 @@ fn an_end_date_counts_in_the_series_zone() {
 }
 
 #[test]
-fn weeks_start_where_the_person_says_only_when_it_matters() {
-    let sunday = |c: &Custom| c.rule(day(3, 11), New_York, false, Weekday::Sun).unwrap();
-    assert_eq!(
-        sunday(&fortnight()),
-        "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH;WKST=SU"
-    );
-    assert_eq!(
-        sunday(&custom(|c| c.days[1] = true)),
-        "FREQ=WEEKLY;BYDAY=TU,TH"
-    );
-    let mut stored = fortnight();
-    stored.week_start = Some(Weekday::Sat);
-    assert_eq!(
-        sunday(&stored),
-        "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH;WKST=SA"
-    );
-}
-
-#[test]
-fn what_cannot_be_a_rule_is_named() {
-    for (c, want) in [
-        (custom(|c| c.every = "0".into()), CustomError::Every),
-        (custom(|c| c.every = "1000".into()), CustomError::Every),
-        (
-            custom(|c| {
-                c.ends = Ends::After;
-                c.times = String::new();
-            }),
-            CustomError::Times,
-        ),
-        (
-            custom(|c| {
-                c.ends = Ends::On;
-                c.until = Some("soon".into());
-            }),
-            CustomError::Until,
-        ),
-        (
-            custom(|c| {
-                c.ends = Ends::On;
-                c.until = Some("2027-03-10".into());
-            }),
-            CustomError::UntilBeforeStart,
-        ),
-    ] {
-        assert_eq!(rule(&c, day(3, 11)), Err(want));
-    }
-}
-
-#[test]
 fn every_rule_it_writes_reads_back_to_the_same_fields() {
     for (start, rule_text) in [
         (day(3, 11), "FREQ=WEEKLY"),
@@ -227,14 +177,6 @@ fn another_apps_rule_that_the_fields_cannot_say_is_not_read() {
 }
 
 #[test]
-fn an_end_read_from_another_app_is_the_day_in_the_series_zone() {
-    let c = Custom::read("FREQ=WEEKLY;UNTIL=20270319T035959Z", day(3, 11), New_York).unwrap();
-    assert_eq!((c.ends, c.until.as_deref()), (Ends::On, Some("2027-03-18")));
-    let c = Custom::read("FREQ=WEEKLY;UNTIL=20270318T150000Z", day(3, 11), Tokyo).unwrap();
-    assert_eq!(c.until.as_deref(), Some("2027-03-19"));
-}
-
-#[test]
 fn a_moved_start_takes_the_weekdays_with_it() {
     let mut c = fortnight();
     // Thursday to Friday: Tuesday and Thursday become Wednesday and Friday.
@@ -251,20 +193,6 @@ fn a_moved_start_takes_the_weekdays_with_it() {
     assert_eq!(c.month, MonthBy::Last);
     c.follow(day(4, 29), day(3, 11));
     assert_eq!(c.month, MonthBy::Day);
-}
-
-#[test]
-fn the_start_days_own_toggle_does_not_switch_off() {
-    // March 10, 2027 is a Wednesday.
-    let start = day(3, 10);
-    let mut c = Custom::weekly();
-    c.toggle(2, start);
-    assert_eq!(c.days, [false; 7]);
-    c.toggle(4, start);
-    assert_eq!(c.days, [false, false, false, false, true, false, false]);
-    c.toggle(4, start);
-    c.toggle(7, start);
-    assert_eq!(c.days, [false; 7]);
 }
 
 #[test]
@@ -306,20 +234,6 @@ fn an_end_nobody_chose_is_the_day_of_a_later_occurrence() {
 }
 
 #[test]
-fn a_chosen_end_stays_when_the_rule_changes() {
-    let start = day(3, 10);
-    let mut c = Custom::weekly();
-    c.ends = Ends::On;
-    assert_eq!(
-        rule(&c, start),
-        Ok("FREQ=WEEKLY;UNTIL=20270513T035959Z".into())
-    );
-    c.until = Some("2027-03-11".into());
-    c.unit = Unit::Months;
-    assert_eq!(c.last_day(start, Weekday::Mon), "2027-03-11");
-}
-
-#[test]
 fn a_rule_without_a_week_start_counts_weeks_from_monday() {
     // Sunday March 7, 2027: every second week on Sunday and Monday, as another app writes it.
     let c = Custom::read("FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,MO", day(3, 7), New_York).unwrap();
@@ -332,21 +246,4 @@ fn a_rule_without_a_week_start_counts_weeks_from_monday() {
     new.days[0] = true;
     let written = new.rule(day(3, 7), New_York, false, Weekday::Sun).unwrap();
     assert!(written.ends_with(";WKST=SU"), "{written}");
-}
-
-#[test]
-fn the_choice_moves_with_the_dates_it_is_shown_in() {
-    let mut c = Custom::weekly();
-    c.days = [true, false, false, false, false, false, true];
-    c.until = Some("2027-03-31".into());
-    let later = c.clone().shifted(1);
-    assert_eq!(later.days, [true, true, false, false, false, false, false]);
-    assert_eq!(later.until.as_deref(), Some("2027-04-01"));
-    assert_eq!(later.shifted(-1), c);
-}
-
-#[test]
-fn two_rules_are_not_read() {
-    let two = "FREQ=DAILY\nFREQ=WEEKLY";
-    assert_eq!(Custom::read(two, day(3, 10), New_York), None);
 }

@@ -12,7 +12,7 @@ Build-Depends:
     rust-all,
     zlib1g-dev,
 Standards-Version: 4.6.2
-Homepage: https://github.com/prestonbrown/cosmic-ext-calendar
+Homepage: https://github.com/kuiperbelt-dev/cosmic-ext-calendar
 Rules-Requires-Root: no
 
 Package: cosmic-ext-calendar

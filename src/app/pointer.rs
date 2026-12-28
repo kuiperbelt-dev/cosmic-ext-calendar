@@ -23,7 +23,7 @@ impl App {
         };
         // The grid's right padding and the scroll bar.
         let right = f32::from(cosmic::theme::spacing().space_xs) + 12.0;
-        ((self.window.0 - sidebar - view::grid::gutter_w(self) - right) / columns.max(1) as f32)
+        ((self.content_w() - sidebar - view::grid::gutter_w(self) - right) / columns.max(1) as f32)
             .max(1.0)
     }
 
@@ -36,7 +36,7 @@ impl App {
         };
         let right = f32::from(cosmic::theme::spacing().space_xs);
         (
-            ((self.window.0 - sidebar - right) / 7.0).max(1.0),
+            ((self.content_w() - sidebar - right) / 7.0).max(1.0),
             self.month_week_h.get().max(1.0),
         )
     }
@@ -262,7 +262,30 @@ impl App {
         };
         let at = |q: u32| day.and_time(NaiveTime::MIN) + Duration::minutes(15 * i64::from(q));
         log(&format!("event created from a slot, {} quarters", b - a));
-        let form = Form::new_span(at(a), at(b), cal, self.clock24);
+        let mut form = Form::new_span(at(a), at(b), cal, self.clock24);
+        form.offer_alert(self.new_alert());
+        self.open_editor(form, None)
+    }
+
+    /// A press on the empty part of a Month day opens the editor on a new event there.
+    pub(super) fn new_on_day(&mut self, day: NaiveDate) -> Task<Message> {
+        // With a card or menu open the press only closes it.
+        let open = self.model.selected.is_some()
+            || self.task_selected.is_some()
+            || self.task_menu.is_some();
+        if self.blocked() || self.drag.is_some() || open {
+            return Task::none();
+        }
+        let Some(cal) = self.default_calendar() else {
+            // Before the sources are listed there is nothing to say: the sign shows they are coming.
+            if self.loaded {
+                self.error = Some(crate::fl!("no-writable-calendar"));
+            }
+            return Task::none();
+        };
+        let mut form = Form::new_at(self.start_on(day), cal, self.clock24);
+        form.offer_alert(self.new_alert());
+        log("event started on a day of the month");
         self.open_editor(form, None)
     }
 
@@ -281,6 +304,7 @@ impl App {
         let mut form = Form::new_at(day.and_hms_opt(9, 0, 0).expect("nine"), cal, self.clock24);
         form.set_all_day(true);
         form.end_date = form.start_date.clone();
+        form.offer_alert(self.new_alert());
         log("all-day event started from the all-day row");
         self.open_editor(form, None)
     }

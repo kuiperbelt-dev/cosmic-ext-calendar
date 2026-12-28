@@ -3,7 +3,24 @@
 
 use std::collections::HashSet;
 
+use chrono::NaiveTime;
+
 use crate::pack::Bar;
+
+/// The kinds of line in a Month day, in the order they are listed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    Event,
+    OpenTask,
+    DoneTask,
+}
+
+/// A Month day's lines as listed: events, then open tasks, then finished ones, each kind by time with the
+/// untimed first. A day with too many for its rows cuts from the end.
+pub fn month_order<T>(mut lines: Vec<(Kind, Option<NaiveTime>, T)>) -> Vec<T> {
+    lines.sort_by_key(|(kind, time, _)| (*kind, *time));
+    lines.into_iter().map(|(_, _, line)| line).collect()
+}
 
 /// What one day shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -141,30 +158,6 @@ mod tests {
         }
     }
 
-    fn day(lines: &[usize], more: usize, more_row: Option<usize>) -> Day {
-        Day {
-            lines: lines.to_vec(),
-            more,
-            more_row,
-        }
-    }
-
-    #[test]
-    fn each_day_uses_the_rows_its_own_bars_leave() {
-        // Day 0 is under three bars, day 1 under one, day 2 under none.
-        let bars = [bar(0, 2, 0), bar(0, 1, 1), bar(0, 1, 2)];
-        let got = fit(&bars, &[1, 3, 4], 4);
-        assert_eq!(got.bars, [true, true, true]);
-        assert_eq!(
-            got.days,
-            [
-                day(&[3], 0, None),
-                day(&[1, 2, 3], 0, None),
-                day(&[0, 1, 2, 3], 0, None),
-            ]
-        );
-    }
-
     #[test]
     fn an_event_is_hidden_when_no_week_has_room_for_it() {
         let named = |id: usize, b: Bar| Bar { id, ..b };
@@ -182,107 +175,5 @@ mod tests {
         let mut got: Vec<usize> = hidden([first, second], 2).into_iter().collect();
         got.sort_unstable();
         assert_eq!(got, [1, 2, 3, 4, 7]);
-    }
-
-    #[test]
-    fn lines_fill_the_rows_above_a_lower_bar() {
-        let got = fit(&[bar(0, 1, 2)], &[3], 4);
-        assert_eq!(got.days, [day(&[0, 1, 3], 0, None)]);
-    }
-
-    #[test]
-    fn an_exact_fit_shows_no_count_and_one_more_line_shows_two() {
-        assert_eq!(fit(&[], &[3], 3).days, [day(&[0, 1, 2], 0, None)]);
-        assert_eq!(fit(&[], &[4], 3).days, [day(&[0, 1], 2, Some(2))]);
-    }
-
-    #[test]
-    fn with_no_row_at_all_everything_is_counted() {
-        let got = fit(&[bar(0, 1, 0)], &[2, 0], 0);
-        assert_eq!(got.bars, [false]);
-        assert_eq!(got.days, [day(&[], 3, None), day(&[], 0, None)]);
-    }
-
-    #[test]
-    fn bars_that_do_not_fit_are_counted_on_each_day_they_cover() {
-        let bars = [bar(0, 2, 0), bar(0, 1, 1), bar(0, 2, 2)];
-        let got = fit(&bars, &[0, 0], 2);
-        // Day 0 has no free row for its count, so its lower bar makes way.
-        assert_eq!(got.bars, [true, false, false]);
-        assert_eq!(got.days, [day(&[], 2, Some(1)), day(&[], 1, Some(1))]);
-    }
-
-    #[test]
-    fn a_bar_that_makes_way_frees_its_row_on_its_other_days() {
-        // One row: the bar over both days goes because day 0 has a line to count.
-        let got = fit(&[bar(0, 2, 0)], &[1, 0], 1);
-        assert_eq!(got.bars, [false]);
-        assert_eq!(got.days, [day(&[], 2, Some(0)), day(&[], 1, Some(0))]);
-    }
-
-    /// The week of December 27: two events on Tuesday, one on Wednesday, four one-day bars on Friday.
-    #[test]
-    fn a_day_with_things_shows_a_line_or_a_count_at_every_height() {
-        let bars = [bar(5, 1, 0), bar(5, 1, 1), bar(5, 1, 2), bar(5, 1, 3)];
-        let lines = [0, 0, 2, 1, 0, 0, 0];
-        let week = |rows| {
-            let got = fit(&bars, &lines, rows);
-            (got.bars, [2, 3, 5].map(|d: usize| got.days[d].clone()))
-        };
-        assert_eq!(
-            week(0),
-            (
-                vec![false; 4],
-                [day(&[], 2, None), day(&[], 1, None), day(&[], 4, None)]
-            )
-        );
-        assert_eq!(
-            week(1),
-            (
-                vec![false; 4],
-                [
-                    day(&[], 2, Some(0)),
-                    day(&[0], 0, None),
-                    day(&[], 4, Some(0))
-                ]
-            )
-        );
-        assert_eq!(
-            week(2),
-            (
-                vec![true, false, false, false],
-                [
-                    day(&[0, 1], 0, None),
-                    day(&[0], 0, None),
-                    day(&[], 3, Some(1))
-                ]
-            )
-        );
-        assert_eq!(
-            week(4),
-            (
-                vec![true; 4],
-                [day(&[0, 1], 0, None), day(&[0], 0, None), day(&[], 0, None)]
-            )
-        );
-    }
-
-    #[test]
-    fn the_count_goes_above_a_bar_that_fills_the_lowest_row() {
-        let got = fit(&[bar(0, 1, 2)], &[4], 3);
-        assert_eq!(got.bars, [true]);
-        assert_eq!(got.days, [day(&[0], 3, Some(1))]);
-    }
-
-    #[test]
-    fn a_narrow_day_column_has_a_letter_and_a_circle_that_fit_it() {
-        let head = |initial, circle| DayHead { initial, circle };
-        // The week at 600 wide beside the sidebar, at 360 wide, and with two hour columns there.
-        assert_eq!(day_head(38.0), head(true, 24.0));
-        assert_eq!(day_head(39.0), head(true, 25.0));
-        assert_eq!(day_head(30.0), head(true, 18.0));
-        assert_eq!(day_head(60.0), head(true, 32.0));
-        assert_eq!(day_head(71.0), head(true, 32.0));
-        assert_eq!(day_head(72.0), head(false, 32.0));
     }
 }

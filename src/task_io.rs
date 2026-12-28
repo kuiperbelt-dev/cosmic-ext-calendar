@@ -74,6 +74,19 @@ pub enum Step {
 }
 
 impl Step {
+    /// The calendar or task list it writes to.
+    pub fn list(&self) -> &str {
+        match self {
+            Step::CreateEvent { source, .. }
+            | Step::RemoveEvent { source, .. }
+            | Step::CreateTask { source, .. }
+            | Step::DeleteTasks { source, .. }
+            | Step::RestoreTasks { source, .. }
+            | Step::ModifyTask { source, .. }
+            | Step::RemoveTask { source, .. } => &source.uid,
+        }
+    }
+
     fn what(&self) -> What {
         match self {
             Step::RemoveEvent { .. } => What::UndoEvent,

@@ -48,13 +48,14 @@ Click an event to see its details: time, place, video link with **Join**, guests
 
 ![Month view](images/month.png)
 
-In Month, a day that holds more than fits says how many **more** there are; click that to open the day. In Year, a dot marks a day with events; click a day to open it.
+In Month, click the empty part of a day for a new event there, or its number to open the day. A day that holds more
+than fits says how many **more** there are; click that to open the day too. In Year, a dot marks a day with events; click a day to open it.
 
 ![Year view](images/year.png)
 
 ## Making events
 
-**Quick add.** Press **New event** or Ctrl+N and type one line. Calendar shows what it read before you save.
+**Quick add.** Press **New** or Ctrl+N and type one line. Calendar shows what it read before you save.
 
 ![Quick add](images/quick-add.png)
 
@@ -98,7 +99,13 @@ A repeat made in another app that these cannot show stays as it is until you pic
 **Alert** takes None, a time before the start, or **Custom…** with a number and a unit. **Add alert** gives an event up
 to five. All-day events alert at 9 AM on the day, the day before or a week before.
 
-A new event has no alert. Saving an event without touching its alerts leaves them as stored, including those that
+A new event with a time alerts 15 minutes before; an all-day one has no alert. Quick add shows the alert, and you can
+change it there. **Alert for new events** in Settings sets another time or None.
+
+A new event goes to the calendar you added to last. The first one goes to a calendar of an online account.
+Calendars kept only on this computer say **(this computer)**.
+
+Saving an event without touching its alerts leaves them as stored, including those that
 cannot be changed here, such as email or sound alerts. These are listed in words.
 
 ## Changing and deleting events
@@ -218,7 +225,7 @@ To edit anything else or manage task lists, use Listastic, the reminders app.
 ## Alerts
 
 Alerts for events and tasks come from `cosmic-ext-alerts`, a separate package on Calendar's
-[releases page](https://github.com/prestonbrown/cosmic-ext-calendar/releases). On COSMIC, Calendar starts it, and alerts
+[releases page](https://github.com/kuiperbelt-dev/cosmic-ext-calendar/releases). On COSMIC, Calendar starts it, and alerts
 come as **COSMIC** notifications, which you can open, snooze or dismiss. Settings says whether alerts are on. Without the package, Calendar shows no alerts of its own.
 
 To use **Evolution**'s reminders window instead, choose it under **Show alerts with** in Settings. Calendar starts
@@ -227,7 +234,7 @@ running, with **Start** when they are not.
 
 ## Search
 
-Press Ctrl+F and type. Every word must appear in the title, place, notes or a guest's name or address. Search covers
+Press Ctrl+F or the magnifier in the header, or choose **Search…** in the Edit menu, and type. Every word must appear in the title, place, notes or a guest's name or address. Search covers
 five years back and two years ahead in the calendars that are shown. Choose a result to open it.
 
 ![Search](images/search.png)
@@ -239,7 +246,7 @@ Press Ctrl+comma.
 - **The week starts on**: your language's default, or a day you choose.
 - **Show alerts with**: see [Alerts](#alerts).
 - Times follow the 12 or 24-hour choice of COSMIC's own clock (**Date and time** in COSMIC Settings), or your region without it.
-- **Second time zone**: a second column of hours in Day and Week. Search for a city to choose the zone.
+- **Second time zone**: a second column of hours in Day and Week. Press the button beside it and search for a city.
 
 ![Settings](images/settings.png)
 
@@ -263,7 +270,7 @@ Ctrl+? shows this list in the app.
 | Ctrl+1, 2, 3, 4 | Day, Week, Month, Year |
 | Ctrl+T | Go to today |
 | Page Up, Page Down, Ctrl+Left, Ctrl+Right | Previous, next |
-| Arrow keys | Move the day in Year; move through search results |
+| Arrow keys | Move the day in Month and Year; move through search results |
 | Ctrl+N | Quick add |
 | Ctrl+Enter | From quick add, open the editor |
 | Ctrl+Up, Ctrl+Down | Previous, next event |
@@ -287,7 +294,7 @@ Ctrl+? shows this list in the app.
 
 ## Troubleshooting
 
-**"Calendars are not available".** Install the `evolution-data-server` package.
+**"Your calendars can’t be opened".** Install the `evolution-data-server` package, then try again.
 
 **A calendar is missing.** Check that calendars are switched on for the account in Online Accounts, then press Ctrl+R.
 

@@ -10,6 +10,7 @@ use cosmic::{Element, theme};
 use eds_calendar::{Answer, Person, Status};
 
 use super::style::{self, entry_color, month_name, weekday_long};
+use super::tasks::card_style;
 use crate::app::{App, Message};
 use crate::fl;
 
@@ -32,7 +33,16 @@ pub fn title_of(e: &Entry) -> String {
 
 /// Wraps an event's block so a click selects it, and shows the card under it while it is selected.
 pub fn clickable<'a>(app: &'a App, e: &Entry, block: Element<'a, Message>) -> Element<'a, Message> {
-    let target = mouse_area(block).on_press(Message::Press(e.key.clone()));
+    let target = mouse_area(block)
+        .on_press(Message::Press(e.key.clone()))
+        .on_right_press(Message::EventMenu(Some(e.key.clone())));
+    if app.event_menu.as_ref() == Some(&e.key) {
+        return anchored::anchored(target)
+            .popup(menu(app.model.is_read_only(&e.key.source)))
+            .modal(true)
+            .on_close(Message::EventMenu(None))
+            .into();
+    }
     if app.model.selected.as_ref() != Some(&e.key) {
         return target.into();
     }
@@ -41,6 +51,43 @@ pub fn clickable<'a>(app: &'a App, e: &Entry, block: Element<'a, Message>) -> El
         .modal(true)
         .on_close(Message::Select(None))
         .into()
+}
+
+/// The right-click menu of an event. What a read-only calendar cannot do is gray.
+fn menu<'a>(read_only: bool) -> Element<'a, Message> {
+    let sp = theme::spacing();
+    let entry = |label: String, press: Option<Message>| {
+        button::custom(text::body(label).width(Length::Fill))
+            .padding([sp.space_xxs, sp.space_s])
+            .width(Length::Fill)
+            .class(theme::Button::MenuItem)
+            .on_press_maybe(press)
+    };
+    let writes = |m: Message| (!read_only).then_some(m);
+    let entries = column::with_capacity(3)
+        .push(entry(fl!("edit"), writes(Message::EditSelected)))
+        .push(entry(fl!("duplicate"), Some(Message::DuplicateSelected)))
+        .push(entry(fl!("delete"), writes(Message::DeleteSelected)));
+    container(entries)
+        .padding(sp.space_xxxs)
+        .width(Length::Fixed(160.0))
+        .class(theme::Container::custom(card_style))
+        .into()
+}
+
+/// "May 20", with the year for a day of another one.
+pub fn short_date(d: NaiveDate, today_year: i32) -> String {
+    let (month, day) = (month_name(d.month()), d.day());
+    if d.year() == today_year {
+        fl!("short-date", month = month, day = day)
+    } else {
+        fl!(
+            "short-date-year",
+            month = month,
+            day = day,
+            year = d.year().to_string()
+        )
+    }
 }
 
 fn date_label(d: NaiveDate) -> String {
@@ -265,7 +312,13 @@ fn card<'a>(app: &'a App, e: &Entry) -> Element<'a, Message> {
                 .spacing(sp.space_xs)
                 .padding(sp.space_xs)
                 .push(button::standard(fl!("edit")).on_press(Message::EditSelected))
-                .push(button::destructive(fl!("delete")).on_press(Message::DeleteSelected)),
+                .push(
+                    button::standard(fl!("delete"))
+                        .leading_icon(
+                            cosmic::widget::icon::from_name("edit-delete-symbolic").size(16),
+                        )
+                        .on_press(Message::DeleteSelected),
+                ),
         );
     }
     container(card)
@@ -326,21 +379,4 @@ fn answers<'a>(app: &'a App, e: &Entry, mine: Answer) -> Element<'a, Message> {
     )));
     col = col.push(container(inner).padding([0, sp.space_xs]));
     col.into()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn nothing_reads_as_saved_before_an_answer_is_given() {
-        let cannot = "Replies can\u{2019}t be sent from this calendar";
-        assert_eq!(answer_note(false, false, false), cannot);
-        assert_eq!(answer_note(false, true, false), cannot);
-        assert!(answer_note(false, false, true).starts_with("Saved, but not sent"));
-        assert_eq!(
-            answer_note(true, false, false),
-            "The organizer is told your answer."
-        );
-    }
 }

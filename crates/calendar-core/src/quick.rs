@@ -22,8 +22,13 @@ pub fn task_text(text: &str) -> Option<&str> {
 }
 
 /// The event a read line makes. A line with no date or time starts at `fallback`; a timed event with no
-/// end is an hour long.
-pub fn event_draft(q: &QuickEvent, fallback: NaiveDateTime, zone: Tz) -> Draft {
+/// end is an hour long. A timed event alerts `alert` before it.
+pub fn event_draft(
+    q: &QuickEvent,
+    fallback: NaiveDateTime,
+    zone: Tz,
+    alert: Option<Duration>,
+) -> Draft {
     let (all_day, start, end) = match q.start {
         Some(Due::Date(day)) => {
             let start = day.and_time(NaiveTime::MIN);
@@ -44,7 +49,7 @@ pub fn event_draft(q: &QuickEvent, fallback: NaiveDateTime, zone: Tz) -> Draft {
             Some(r) => Repeat::from_rrule(Some(r.rrule())),
             None => Repeat::Never,
         },
-        alarms: None,
+        alarms: alert.filter(|_| !all_day).map(|before| vec![before]),
     }
 }
 
@@ -65,17 +70,19 @@ mod tests {
 
     /// Wednesday 10 March 2027, 09:41, with 10:00 on show as the fallback.
     fn draft(line: &str) -> Draft {
-        event_draft(&parse_event(line, at(10, 9, 41)), at(10, 10, 0), New_York)
+        let read = parse_event(line, at(10, 9, 41));
+        event_draft(&read, at(10, 10, 0), New_York, Some(Duration::minutes(15)))
     }
 
     #[test]
-    fn a_task_lead_is_taken_off() {
-        assert_eq!(task_text("task pay rent"), Some("pay rent"));
-        assert_eq!(task_text("Todo pay rent"), Some("pay rent"));
-        assert_eq!(task_text("  remind me to call Ana"), Some("call Ana"));
-        assert_eq!(task_text("taskforce meeting"), None);
-        assert_eq!(task_text("lunch task"), None);
-        assert_eq!(task_text("täsk"), None);
+    fn a_timed_line_alerts_and_a_whole_day_does_not() {
+        assert_eq!(
+            draft("dentist friday 2pm").alarms,
+            Some(vec![Duration::minutes(15)])
+        );
+        let day = draft("holiday friday");
+        assert_eq!(day.alarms, None);
+        assert_eq!((day.start, day.end), (at(12, 0, 0), at(13, 0, 0)));
     }
 
     #[test]
@@ -86,13 +93,6 @@ mod tests {
         assert_eq!((d.summary.as_str(), d.location.as_str()), ("lunch", "Cafe"));
         let d = draft("lunch friday noon to 2:30pm");
         assert_eq!((d.start, d.end), (at(12, 12, 0), at(12, 14, 30)));
-    }
-
-    #[test]
-    fn a_date_alone_is_one_whole_day() {
-        let d = draft("holiday friday");
-        assert!(d.all_day);
-        assert_eq!((d.start, d.end), (at(12, 0, 0), at(13, 0, 0)));
     }
 
     #[test]

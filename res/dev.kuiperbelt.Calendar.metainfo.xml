@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<component type="desktop-application">
+  <id>dev.kuiperbelt.Calendar</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <name>Calendar</name>
+  <summary>Your calendars and tasks in one place</summary>
+
+  <developer id="io.github.prestonbrown">
+    <name>Preston Brown</name>
+  </developer>
+
+  <description>
+    <p>
+      See your week, month and year, add an event by typing it the way you would say it, and answer invitations.
+      Calendar shows the calendars and task lists of your Google, Microsoft, Nextcloud and other accounts, and ones
+      kept only on this computer.
+    </p>
+    <ul>
+      <li>Type "lunch with Ana friday 12:30 at Cafe" and check what was read before saving</li>
+      <li>Make, move and resize events, repeating ones too, and take a change back with Undo</li>
+      <li>Accept, maybe or decline invitations</li>
+      <li>See your tasks on the day they are due, and check them off</li>
+      <li>Glance at the month and your next events from the panel</li>
+    </ul>
+    <p>
+      To add an online account, use GNOME Online Accounts. For alerts, also install cosmic-ext-alerts, released with
+      Calendar. To edit tasks, use Listastic.
+    </p>
+  </description>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Week view</caption>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-calendar/main/docs/images/week.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Quick add</caption>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-calendar/main/docs/images/quick-add.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>An invitation and its answers</caption>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-calendar/main/docs/images/invitation.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Year view</caption>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-calendar/main/docs/images/year.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The panel applet</caption>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-calendar/main/docs/images/applet.png</image>
+    </screenshot>
+  </screenshots>
+
+  <launchable type="desktop-id">dev.kuiperbelt.Calendar.desktop</launchable>
+
+  <url type="homepage">https://github.com/kuiperbelt-dev/cosmic-ext-calendar</url>
+
+  <content_rating type="oars-1.1"/>
+
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+
+  <replaces>
+    <id>io.github.prestonbrown.cosmic_ext_calendar</id>
+  </replaces>
+
+  <provides>
+    <id>io.github.prestonbrown.cosmic_ext_calendar</id>
+    <id>com.system76.CosmicApplication</id>
+    <binary>cosmic-ext-calendar</binary>
+  </provides>
+
+  <releases>
+    <release version="0.1.1" date="2026-12-28">
+      <description>
+        <p>A new application ID and icon. Your settings come along.</p>
+        <p>The shared look of our apps: a new sidebar, settings beside the calendar, search and New in the header.</p>
+        <p>About has a link to send feedback.</p>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-12-26">
+      <description>
+        <p>First version.</p>
+      </description>
+    </release>
+  </releases>
+</component>

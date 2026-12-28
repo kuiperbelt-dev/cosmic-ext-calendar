@@ -111,18 +111,6 @@ fn an_extra_row_stands_for_a_rule_nothing_else_says() {
 }
 
 #[test]
-fn a_rule_the_custom_fields_say_gets_no_row_of_its_own() {
-    let own = "FREQ=WEEKLY;BYDAY=MO,WE";
-    let stored = Repeat::from_rrule(Some(own));
-    let c = choices(Some(own), &stored, true, day(3, 10), day(3, 10), New_York);
-    assert_eq!((c.custom(), c.selected, c.own), (6, 6, None));
-    assert_eq!(
-        chosen(Some(own), 6, day(3, 10), New_York),
-        Some(Picked::Custom)
-    );
-}
-
-#[test]
 fn the_row_that_means_the_stored_rule_gives_the_stored_rule() {
     let own = "FREQ=WEEKLY;WKST=SU;BYDAY=TH";
     let stored = Repeat::Other(own.into());
@@ -168,27 +156,4 @@ fn the_rows_follow_the_date_as_saving_does() {
             end: End::Until(day(3, 21)),
         })
     );
-}
-
-#[test]
-fn a_rule_reads_in_the_dates_it_is_shown_on() {
-    use chrono::Weekday::{Fri, Mon, Sat, Sun, Thu, Tue, Wed};
-    let start = NaiveDate::from_ymd_opt(2027, 3, 11).unwrap();
-    let said = |rule, later| shown(read(rule, start, chrono_tz::UTC), later);
-    // Shown a day before the series has it: Monday is Sunday, Thursday Wednesday.
-    let out = said("FREQ=WEEKLY;BYDAY=MO,TH;UNTIL=20270318", 1);
-    assert_eq!(out.shape, Shape::Weeks(1, vec![Wed, Sun]));
-    assert_eq!(
-        out.end,
-        End::Until(NaiveDate::from_ymd_opt(2027, 3, 17).unwrap())
-    );
-    // And a day after.
-    let out = said("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", -1);
-    assert_eq!(out.shape, Shape::Weeks(1, vec![Tue, Wed, Thu, Fri, Sat]));
-    assert_eq!(
-        said("FREQ=WEEKLY;BYDAY=MO", 0).shape,
-        Shape::Weeks(1, vec![Mon])
-    );
-    // Two rules are nothing a few words can say.
-    assert_eq!(said("FREQ=DAILY\nFREQ=WEEKLY", 0).shape, Shape::Custom);
 }

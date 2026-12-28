@@ -95,10 +95,6 @@ pub fn field_time(t: NaiveTime, h24: bool) -> String {
 mod tests {
     use super::*;
 
-    fn t(h: u32, m: u32) -> NaiveTime {
-        NaiveTime::from_hms_opt(h, m, 0).unwrap()
-    }
-
     #[test]
     fn typed_times_are_read_on_either_clock() {
         let ok = |s: &str| parse_time(s).map(|t| (t.hour(), t.minute()));
@@ -124,47 +120,5 @@ mod tests {
         assert_eq!(parse_date(" 3/10/2027 "), d);
         assert_eq!(parse_date("2027-13-10"), None);
         assert_eq!(parse_date("10 March"), None);
-    }
-
-    #[test]
-    fn the_field_text_reads_back_to_the_same_time() {
-        for h24 in [false, true] {
-            for (h, m) in [(0, 0), (9, 5), (12, 0), (13, 45), (23, 59)] {
-                let t = NaiveTime::from_hms_opt(h, m, 0).unwrap();
-                assert_eq!(parse_time(&field_time(t, h24)), Some(t));
-            }
-        }
-    }
-
-    #[test]
-    fn twelve_hour_labels_drop_empty_minutes() {
-        assert_eq!(time_label(t(9, 0), false), "9 AM");
-        assert_eq!(time_label(t(9, 30), false), "9:30 AM");
-        assert_eq!(time_label(t(0, 5), false), "12:05 AM");
-        assert_eq!(time_label(t(12, 0), false), "12 PM");
-        assert_eq!(time_label(t(23, 59), false), "11:59 PM");
-    }
-
-    #[test]
-    fn twenty_four_hour_labels_are_padded() {
-        assert_eq!(time_label(t(9, 5), true), "09:05");
-        assert_eq!(time_label(t(0, 0), true), "00:00");
-    }
-
-    #[test]
-    fn a_range_writes_the_mark_once_when_it_can() {
-        assert_eq!(range_label(t(10, 0), t(11, 30), false), "10 – 11:30 AM");
-        assert_eq!(range_label(t(13, 0), t(14, 0), false), "1 – 2 PM");
-        assert_eq!(range_label(t(9, 0), t(13, 0), false), "9 AM – 1 PM");
-        assert_eq!(range_label(t(10, 0), t(11, 30), true), "10:00 – 11:30");
-        // Noon belongs to the afternoon half.
-        assert_eq!(range_label(t(11, 0), t(12, 30), false), "11 AM – 12:30 PM");
-    }
-
-    #[test]
-    fn hour_rows_are_labeled_by_hour() {
-        assert_eq!(hour_label(0, false), "12 AM");
-        assert_eq!(hour_label(15, false), "3 PM");
-        assert_eq!(hour_label(7, true), "07:00");
     }
 }

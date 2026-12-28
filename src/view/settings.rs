@@ -11,6 +11,9 @@ use crate::fl;
 /// How many zones are listed for what has been typed.
 const ZONES_LISTED: usize = 8;
 
+pub static ZONE_FIELD: std::sync::LazyLock<widget::Id> =
+    std::sync::LazyLock::new(|| widget::Id::new("zone-search"));
+
 pub fn view(app: &App) -> Element<'_, Message> {
     let at = match app.config.week_start {
         WeekStart::Locale => 0,
@@ -26,16 +29,34 @@ pub fn view(app: &App) -> Element<'_, Message> {
         ));
     let second = app.second_zone();
     let chosen = second.map_or_else(|| fl!("zone-none"), |z| zones::city(z.name()));
+    let open = button::standard(chosen)
+        .trailing_icon(widget::icon::from_name("pan-down-symbolic").size(16))
+        .on_press(Message::ZoneOpen(!app.zone_open));
+    let mut zone = widget::settings::section()
+        .title(fl!("settings-zones"))
+        .add(widget::settings::item(fl!("menu-second-zone"), open));
+    if app.zone_open {
+        zone = zone.add(zone_search(app, second.is_some()));
+    }
+    let mut sections = vec![week.into(), super::alerts::section(app)];
+    sections.extend(google(app));
+    sections.push(zone.into());
+    widget::settings::view_column(sections).into()
+}
+
+/// The field for a city, with the cities that match what is typed.
+fn zone_search(app: &App, chosen: bool) -> Element<'_, Message> {
     let sp = theme::spacing();
     let mut find = column::with_capacity(ZONES_LISTED + 2)
         .spacing(sp.space_xxxs)
         .push(
             widget::search_input(fl!("zone-search"), &app.zone_query)
+                .id(ZONE_FIELD.clone())
                 .on_input(Message::ZoneQuery)
                 .on_clear(Message::ZoneQuery(String::new()))
                 .width(Length::Fill),
         );
-    if second.is_some() {
+    if chosen {
         find = find.push(
             button::text(fl!("zone-none"))
                 .on_press(Message::ZonePicked(String::new()))
@@ -53,17 +74,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 .width(Length::Fill),
         );
     }
-    let zone = widget::settings::section()
-        .title(fl!("settings-zones"))
-        .add(widget::settings::item(
-            fl!("menu-second-zone"),
-            widget::text::body(chosen),
-        ))
-        .add(find);
-    let mut sections = vec![week.into(), super::alerts::section(app)];
-    sections.extend(google(app));
-    sections.push(zone.into());
-    widget::settings::view_column(sections).into()
+    find.into()
 }
 
 /// One switch for each account with Google task lists.

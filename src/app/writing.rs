@@ -75,10 +75,13 @@ impl App {
         if self.model.view == ViewKind::Month || e.as_bar {
             return Task::none();
         }
-        // Scroll only when the event is outside the part of the grid in view.
+        // Scroll only when the event is outside the part of the grid in view, or so low that its card has no room.
         let top = e.start.time().hour_f32() * view::grid::HOUR_H;
-        let height = (self.window.1 - view::grid::CHROME_ABOVE_HOURS).max(0.0);
-        if top < self.scroll_y || top + view::grid::HOUR_H > self.scroll_y + height {
+        let mut height = self.scroll_h;
+        if height == 0.0 {
+            height = (self.window.1 - view::grid::CHROME_ABOVE_HOURS).max(0.0);
+        }
+        if top < self.scroll_y || top + 2.0 * view::grid::HOUR_H > self.scroll_y + height {
             let y = (top - 2.0 * view::grid::HOUR_H).max(0.0);
             return self.update(Message::Scroll(y));
         }
@@ -234,8 +237,25 @@ impl App {
         self.model.default_calendar().map(|s| s.uid.clone())
     }
 
+    /// Opens the editor on a new event like the one in hand, to set its time before it is added.
+    pub(super) fn duplicate(&mut self) -> Task<Message> {
+        let Some(e) = self.acting_entry().filter(|_| !self.blocked()) else {
+            return Task::none();
+        };
+        let calendar = match self.model.is_read_only(&e.key.source) {
+            true => self.default_calendar(),
+            false => Some(e.key.source.clone()),
+        };
+        let Some(calendar) = calendar else {
+            self.error = Some(fl!("no-writable-calendar"));
+            return Task::none();
+        };
+        let form = Form::from_entry(&e, self.clock24).copy_in(calendar);
+        self.open_editor(form, None)
+    }
+
     pub(super) fn open_editor(&mut self, form: Form, entry: Option<Entry>) -> Task<Message> {
-        let named = |s: &eds_calendar::Source| (s.uid.clone(), s.name.clone());
+        let named = |s: &eds_calendar::Source| (s.uid.clone(), self.calendar_label(s));
         let calendars: Vec<(String, String)> = match &entry {
             Some(e) => self.model.calendars_for(e).map(named).collect(),
             None => self.model.writable_calendars().map(named).collect(),
@@ -269,6 +289,7 @@ impl App {
             date_width: crate::view::editor::date_width(),
             guests: invited.join(", "),
             invited,
+            typing_start: None,
             opened: None,
         });
         if let Some(ed) = &mut self.editor {
@@ -278,29 +299,30 @@ impl App {
         widget::text_input::focus(title_id)
     }
 
-    /// The first start offered for a new event: the next whole hour today, else 9 in the morning of
-    /// the day on show.
+    /// The first start offered for a new event: today's when today is on show, else the day on show's.
     pub(super) fn new_event_start(&self) -> NaiveDateTime {
-        use chrono::Timelike;
         let m = &self.model;
         let (first, last) = m.visible_days();
-        if first <= m.today && m.today <= last {
-            let next = m
-                .now
-                .date()
-                .and_hms_opt(m.now.hour(), 0, 0)
-                .expect("an hour")
-                + chrono::Duration::hours(1);
-            if next.date() == m.today {
-                return next;
-            }
-            return m.today.and_hms_opt(9, 0, 0).expect("nine");
+        let shown = first <= m.today && m.today <= last;
+        self.start_on(if shown { m.today } else { m.anchor })
+    }
+
+    /// The start offered for a new event on `day`: the next whole hour when that is today, else 9 in the
+    /// morning.
+    pub(super) fn start_on(&self, day: NaiveDate) -> NaiveDateTime {
+        use chrono::Timelike;
+        let now = self.model.now;
+        let next =
+            now.date().and_hms_opt(now.hour(), 0, 0).expect("an hour") + chrono::Duration::hours(1);
+        if day == self.model.today && next.date() == day {
+            return next;
         }
-        m.anchor.and_hms_opt(9, 0, 0).expect("nine")
+        day.and_hms_opt(9, 0, 0).expect("nine")
     }
 
     pub(super) fn form_edit(&mut self, f: impl FnOnce(&mut Form)) {
         if let Some(ed) = &mut self.editor {
+            ed.settle_start();
             f(&mut ed.form);
         }
     }
@@ -308,6 +330,7 @@ impl App {
     /// An edit of a start field: the end follows so the length stays.
     pub(super) fn form_start_edit(&mut self, f: impl FnOnce(&mut Form)) {
         if let Some(ed) = &mut self.editor {
+            ed.settle_start();
             let before = ed.form.clone();
             f(&mut ed.form);
             ed.form.start_moved(&before);
@@ -337,9 +360,10 @@ impl App {
     }
 
     pub(super) fn save_form(&mut self) -> Task<Message> {
-        let Some(ed) = self.editor.take() else {
+        let Some(mut ed) = self.editor.take() else {
             return Task::none();
         };
+        ed.settle_start();
         let draft = ed.form.draft(self.zone()).ok();
         let Some(draft) = draft.filter(|_| !ed.lacks_title()) else {
             self.editor = Some(ed);
@@ -364,7 +388,9 @@ impl App {
         match ed.entry {
             None => {
                 if let Some(source) = self.model.source(&ed.form.calendar).cloned() {
-                    self.write(match guests {
+                    self.used_calendar(&source.uid);
+                    let day = self.off_view(draft.start.date());
+                    let write = self.write(match guests {
                         Some(guests) => Op::Invite {
                             source,
                             draft,
@@ -373,6 +399,7 @@ impl App {
                         },
                         None => Op::Create { source, draft },
                     });
+                    self.new_days.extend(day.map(|day| (write, day)));
                 } else {
                     self.error = Some(fl!("write-failed"));
                 }

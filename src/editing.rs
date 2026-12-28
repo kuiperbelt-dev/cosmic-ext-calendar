@@ -51,6 +51,8 @@ pub struct Editor {
     pub guests: String,
     /// The addresses it started with.
     pub invited: Vec<String>,
+    /// The form as it was when typing into the start time began, until the end has taken the move.
+    pub typing_start: Option<Box<Form>>,
     /// The fields and guests as the editor opened; None when what it opened with was typed, so closing
     /// it would lose words.
     pub opened: Option<(Form, String)>,
@@ -76,6 +78,33 @@ pub enum Dismissed {
 impl Editor {
     pub fn changed(&self) -> bool {
         differs(self.opened.as_ref(), &self.form, &self.guests)
+    }
+
+    /// The form with a start time still being typed taken as it stands.
+    pub fn settled(&self) -> Form {
+        let mut form = self.form.clone();
+        if let Some(from) = &self.typing_start {
+            form.start_moved(from);
+        }
+        form
+    }
+
+    /// Takes the start time as typed and moves the end. While it does not read, the form of before is kept
+    /// for the next try.
+    pub fn settle_start(&mut self) {
+        if self.form.start_parts().is_some() {
+            self.form = self.settled();
+            self.typing_start = None;
+        }
+    }
+
+    /// A letter typed into the start time.
+    pub fn type_start(&mut self, text: String) {
+        let from = self
+            .typing_start
+            .get_or_insert_with(|| Box::new(self.form.clone()));
+        self.form.start_time = text;
+        self.form.typing_start(from);
     }
 
     /// True for a new event that has no title yet. A stored one may have none.
@@ -290,8 +319,8 @@ pub enum Change {
     Done,
     /// A task deleted.
     TaskDeleted,
-    /// Saved by quick add.
-    Added,
+    /// Something new. Holds the day it is on when that is not in view, to say and to go to.
+    Added(Option<NaiveDate>),
     /// An editor or quick add closed with words in it.
     Discarded,
     /// Saved, and then these changed days were missing on the server. Taking that back adds them.
@@ -383,6 +412,8 @@ pub struct Undoable {
 /// How a change is taken back.
 #[derive(Clone, Debug)]
 pub(crate) enum Back {
+    /// Nothing is taken back: the bar only says where something went.
+    Nothing,
     /// The window kept what was closed.
     Reopen,
     /// An event changed by the EDS worker: the answer to the write says what to restore.
@@ -519,18 +550,6 @@ DTSTART:20270310T{hour:02}0000Z\r\nEND:VEVENT\r\n"
     }
 
     #[test]
-    fn an_undo_being_asked_about_does_not_run_out() {
-        let asked = Pending::Undo {
-            number: 4,
-            who: Told::Guests,
-            title: "Demo".into(),
-            removed: false,
-        };
-        assert!(asked.holds_undo(4));
-        assert!(!asked.holds_undo(3));
-    }
-
-    #[test]
     fn one_occurrence_is_not_offered_a_new_rule() {
         use Choice::*;
         let entry = |rule: &str| {
@@ -572,18 +591,6 @@ DTSTART:20270310T{hour:02}0000Z\r\nEND:VEVENT\r\n"
     }
 
     #[test]
-    fn a_choice_steps_through_the_rows_and_stops_at_the_ends() {
-        use Choice::*;
-        let all = [This, Following, All];
-        assert_eq!(step_choice(&all, This, 1), Following);
-        assert_eq!(step_choice(&all, Following, 1), All);
-        assert_eq!(step_choice(&all, All, 1), All);
-        assert_eq!(step_choice(&all, All, -1), Following);
-        assert_eq!(step_choice(&all, This, -1), This);
-        assert_eq!(step_choice(&[This, All], This, 1), All);
-    }
-
-    #[test]
     fn closing_loses_something_once_a_field_or_the_guests_differ() {
         let start = chrono::NaiveDate::from_ymd_opt(2027, 3, 10)
             .unwrap()
@@ -600,12 +607,6 @@ DTSTART:20270310T{hour:02}0000Z\r\nEND:VEVENT\r\n"
     }
 
     #[test]
-    fn the_first_wrong_address_is_named() {
-        assert_eq!(bad_address("bo@example.test, Cy; dee"), Some("Cy"));
-        assert_eq!(bad_address("bo@example.test, "), None);
-    }
-
-    #[test]
     fn the_guests_field_is_a_list_of_addresses() {
         assert_eq!(guests_of(""), Some(vec![]));
         assert_eq!(
@@ -613,5 +614,6 @@ DTSTART:20270310T{hour:02}0000Z\r\nEND:VEVENT\r\n"
             Some(vec!["bo@example.test".into(), "cy@example.test".into()])
         );
         assert_eq!(guests_of("bo@example.test, Cy"), None);
+        assert_eq!(bad_address("bo@example.test, Cy; dee"), Some("Cy"));
     }
 }

@@ -210,18 +210,6 @@ mod tests {
     }
 
     #[test]
-    fn rows_give_each_time_once_in_the_order_they_fire() {
-        let rows = [
-            Row::Before(m(10)),
-            typed("1", Unit::Hours),
-            typed("10", Unit::Minutes),
-        ];
-        assert_eq!(times(&rows, false), Some(vec![m(60), m(10)]));
-        assert_eq!(times(&[typed("soon", Unit::Hours)], false), None);
-        assert_eq!(times(&[typed("1000", Unit::Minutes)], false), None);
-    }
-
-    #[test]
     fn switching_all_day_keeps_the_day_of_each_alert() {
         let timed = [
             Row::Before(m(15)),

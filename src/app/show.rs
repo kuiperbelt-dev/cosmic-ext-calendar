@@ -1,8 +1,10 @@
-//! Showing the event a notification names: `--show-event`, at start or from a second launch.
+//! Showing what a notification or the panel applet names: `--show-event` and `--show-day`, at start or from a
+//! second launch.
 
 use calendar_core::ViewKind;
 use calendar_core::show::Show;
-use chrono::Timelike;
+use chrono::{NaiveDate, Timelike};
+use cosmic::Application;
 use cosmic::app::Task;
 
 use super::{App, Message, log};
@@ -14,7 +16,7 @@ impl App {
     pub(super) fn show_event(&mut self, show: Show) -> Task<Message> {
         log("asked to show an event");
         self.close_search();
-        self.core.window.show_context = false;
+        self.drawer = None;
         // Month can fold an event into "N more" and Year draws none, so those give way to Day.
         let kind = match self.model.view {
             ViewKind::Week => ViewKind::Week,
@@ -27,6 +29,14 @@ impl App {
         self.navigate(|m| m.go_to(day));
         self.to_show = Some(show);
         self.try_show()
+    }
+
+    /// Opens `day` in Day view, as `--show-day` asks.
+    pub(super) fn show_day(&mut self, day: NaiveDate) -> Task<Message> {
+        log("asked to show a day");
+        self.close_search();
+        self.drawer = None;
+        self.update(Message::OpenDay(day))
     }
 
     /// Opens the awaited event's card if its day is in what has been read.

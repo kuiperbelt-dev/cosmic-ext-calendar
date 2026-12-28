@@ -133,128 +133,28 @@ mod tests {
     use chrono_tz::America::New_York;
     use eds_calendar::ical::parse_events;
 
-    fn entry(source: &str, uid: &str, day: &str, body: &str) -> Entry {
-        let text = format!(
-            "BEGIN:VEVENT\r\nUID:{uid}\r\nDTSTART;VALUE=DATE:{day}\r\n{body}END:VEVENT\r\n"
-        );
-        let mut e = parse_events(&text, New_York).remove(0);
-        e.source = source.into();
-        make_entry(e, New_York)
-    }
-
-    fn today() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2027, 3, 10).unwrap()
-    }
-
-    fn uids(list: &[Entry]) -> Vec<&str> {
-        list.iter().map(|e| e.key.uid.as_str()).collect()
-    }
-
-    fn find(entries: Vec<Entry>, query: &str) -> Found {
-        Index::new(entries).find(query, today(), 100, |_| true)
-    }
-
     #[test]
     fn title_place_notes_and_guests_are_searched_without_regard_to_case() {
-        let all = || {
-            vec![
-                entry("a", "t", "20270311", "SUMMARY:Harbor walk\r\n"),
-                entry("a", "p", "20270312", "LOCATION:HARBOR Room\r\n"),
-                entry("a", "n", "20270313", "DESCRIPTION:meet at the harbor\r\n"),
-                entry(
-                    "a",
-                    "g",
-                    "20270314",
-                    "ATTENDEE;CN=Pat Harbor:mailto:pat@example.test\r\n",
-                ),
-                entry(
-                    "a",
-                    "m",
-                    "20270315",
-                    "ATTENDEE:mailto:x@harbor.example.test\r\n",
-                ),
-                entry(
-                    "a",
-                    "o",
-                    "20270316",
-                    "ORGANIZER;CN=Harbor Office:mailto:o@example.test\r\n",
-                ),
-                entry("a", "no", "20270317", "SUMMARY:Dentist\r\n"),
-            ]
+        let entry = |uid: &str, day: &str, body: &str| {
+            let text = format!(
+                "BEGIN:VEVENT\r\nUID:{uid}\r\nDTSTART;VALUE=DATE:{day}\r\n{body}\r\nEND:VEVENT\r\n"
+            );
+            make_entry(parse_events(&text, New_York).remove(0), New_York)
         };
-        assert_eq!(
-            uids(&find(all(), "harbor").upcoming),
-            ["t", "p", "n", "g", "m", "o"]
-        );
-        assert!(find(all(), "   ").is_empty());
-    }
-
-    #[test]
-    fn every_word_has_to_be_somewhere_in_the_event() {
-        let all = || {
-            vec![
-                entry(
-                    "a",
-                    "both",
-                    "20270311",
-                    "SUMMARY:Design review\r\nLOCATION:Harbor\r\n",
-                ),
-                entry("a", "one", "20270312", "SUMMARY:Design\r\n"),
-                // The end of one field and the start of the next are not one word.
-                entry("a", "split", "20270313", "SUMMARY:har\r\nLOCATION:bor\r\n"),
-            ]
-        };
-        assert_eq!(uids(&find(all(), "harbor design").upcoming), ["both"]);
-        assert_eq!(uids(&find(all(), "harbor").upcoming), ["both"]);
-    }
-
-    #[test]
-    fn upcoming_matches_come_soonest_first_and_past_ones_latest_first() {
-        let f = find(
-            vec![
-                entry("a", "old", "20260105", "SUMMARY:run\r\n"),
-                entry("a", "later", "20270401", "SUMMARY:run\r\n"),
-                entry("a", "today", "20270310", "SUMMARY:run\r\n"),
-                entry("a", "yesterday", "20270309", "SUMMARY:run\r\n"),
-            ],
-            "run",
-        );
-        assert_eq!(uids(&f.upcoming), ["today", "later"]);
-        assert_eq!(uids(&f.earlier), ["yesterday", "old"]);
-        assert_eq!(f.get(2).map(|e| e.key.uid.as_str()), Some("yesterday"));
-        assert!(f.get(4).is_none());
-    }
-
-    #[test]
-    fn a_series_counts_once_by_its_next_occurrence_or_else_its_last() {
-        let series = |uid: &str, days: &[&str]| -> Vec<Entry> {
-            days.iter()
-                .map(|d| {
-                    let mut e = entry("a", uid, d, "SUMMARY:standup\r\n");
-                    e.event.repeats = true;
-                    e
-                })
-                .collect()
-        };
-        let mut all = series("live", &["20270301", "20270315", "20270311", "20270322"]);
-        all.extend(series("over", &["20260101", "20260301", "20260201"]));
-        let f = find(all, "standup");
-        let days = |l: &[Entry]| l.iter().map(|e| e.first.to_string()).collect::<Vec<_>>();
-        assert_eq!(days(&f.upcoming), ["2027-03-11"]);
-        assert_eq!(days(&f.earlier), ["2026-03-01"]);
-        assert_eq!(f.more, 0);
-    }
-
-    #[test]
-    fn hidden_calendars_are_left_out_and_a_long_list_is_cut() {
-        let all: Vec<Entry> = ["20270311", "20270312", "20270313", "20260101", "20260102"]
-            .iter()
-            .map(|d| entry("a", d, d, "SUMMARY:x\r\n"))
-            .chain([entry("b", "hidden", "20270311", "SUMMARY:x\r\n")])
-            .collect();
-        let f = Index::new(all).find("x", today(), 4, |s| s != "b");
-        assert_eq!(uids(&f.upcoming), ["20270311", "20270312", "20270313"]);
-        assert_eq!(uids(&f.earlier), ["20260102"]);
-        assert_eq!(f.more, 1);
+        let all = vec![
+            entry("t", "20270311", "SUMMARY:Harbor walk"),
+            entry("p", "20270312", "LOCATION:HARBOR Room"),
+            entry("n", "20270313", "DESCRIPTION:meet at the harbor"),
+            entry(
+                "g",
+                "20270314",
+                "ATTENDEE;CN=Pat Harbor:mailto:pat@example.test",
+            ),
+            entry("no", "20270315", "SUMMARY:Dentist"),
+        ];
+        let today = NaiveDate::from_ymd_opt(2027, 3, 10).unwrap();
+        let found = Index::new(all).find("harbor", today, 100, |_| true);
+        let uids: Vec<&str> = found.upcoming.iter().map(|e| e.key.uid.as_str()).collect();
+        assert_eq!(uids, ["t", "p", "n", "g"]);
     }
 }

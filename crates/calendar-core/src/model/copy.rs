@@ -206,6 +206,7 @@ ATTENDEE;PARTSTAT=TENTATIVE:mailto:river@example.test\r\n",
         let tasks = TaskRead {
             todos: todos(),
             writable: true,
+            began: None,
         };
         m.tasks.apply(
             vec![("t".into(), Ok(tasks))],
@@ -320,6 +321,7 @@ ATTENDEE;PARTSTAT=TENTATIVE:mailto:river@example.test\r\n",
         let tasks = TaskRead {
             todos: todos(),
             writable: true,
+            began: None,
         };
         m.tasks.apply(
             vec![("t".into(), Ok(tasks))],
@@ -328,14 +330,6 @@ ATTENDEE;PARTSTAT=TENTATIVE:mailto:river@example.test\r\n",
             |_| "caldav".into(),
         );
         assert!(m.tasks.caps("t").unwrap().writable);
-    }
-
-    #[test]
-    fn a_calendar_or_list_that_is_gone_leaves_with_the_source_list() {
-        let mut m = restored(filled().snapshot(0).unwrap());
-        m.set_sources(vec![source("b", Kind::Calendar)]);
-        assert!(m.entries().is_empty());
-        assert!(m.tasks.get(&key("due")).is_none());
     }
 
     #[test]

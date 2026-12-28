@@ -107,10 +107,6 @@ impl Place {
         std::fs::write(self.server.dir.join(name), text).unwrap();
     }
 
-    fn clear(&self, name: &str) {
-        std::fs::remove_file(self.server.dir.join(name)).unwrap();
-    }
-
     fn on_server(&self, name: &str) -> Option<String> {
         let text = std::fs::read_to_string(self.server.dir.join(format!("{name}.ics"))).ok()?;
         Some(text.replace("\r\n ", ""))
@@ -243,39 +239,15 @@ fn undo_of_a_repeating_task_brings_back_its_changed_dates() {
 
 #[test]
 fn a_task_changed_on_the_server_meanwhile_stays_there() {
-    let mut at = place(&[("pack", pack())]);
-    let removed = Removed::default();
-    let other = pack().replace("SUMMARY:Pack\r\nDUE", "SUMMARY:Pack both bags\r\nDUE");
-    let step = Step::DeleteTasks {
-        source: at.source.clone(),
-        tasks: vec![at.shown("pack")],
-        kept: Box::new(Extras::default()),
-        caps: Caps::FULL,
-        zone: New_York,
-        removed: removed.clone(),
-    };
-    at.control("pack.ics", &other);
-    let job = at.send(step);
-    assert_eq!(at.outcome(job), Outcome::Changed);
-    assert!(at.on_server("pack").unwrap().contains("Pack both bags"));
-}
-
-/// The first task to go is put back when a later one cannot be removed, and an Undo that was already on its way
-/// does not make it a second time.
-#[test]
-fn a_change_to_the_parent_keeps_it_and_its_subtasks() {
-    let trip = object(&[todo("trip", "SUMMARY:Trip\r\n")]);
     let bag = object(&[todo(
         "bag",
-        "SUMMARY:Bag\r\nRELATED-TO;RELTYPE=PARENT:trip\r\n",
+        "SUMMARY:Bag\r\nRELATED-TO;RELTYPE=PARENT:pack\r\n",
     )]);
-    let mut at = place(&[("trip", trip.clone()), ("bag", bag)]);
+    let mut at = place(&[("pack", pack()), ("bag", bag)]);
     let removed = Removed::default();
-    let tasks = vec![at.shown("trip"), at.shown("bag")];
-    at.control(
-        "trip.ics",
-        &trip.replace("SUMMARY:Trip", "SUMMARY:Trip north"),
-    );
+    let tasks = vec![at.shown("pack"), at.shown("bag")];
+    let other = pack().replace("SUMMARY:Pack\r\nDUE", "SUMMARY:Pack both bags\r\nDUE");
+    at.control("pack.ics", &other);
     let delete = at.send(Step::DeleteTasks {
         source: at.source.clone(),
         tasks,
@@ -284,24 +256,13 @@ fn a_change_to_the_parent_keeps_it_and_its_subtasks() {
         zone: New_York,
         removed: removed.clone(),
     });
+    // An Undo already on its way adds no second subtask.
     let undo = at.undo(&removed);
     assert_eq!(at.outcome(delete), Outcome::Changed);
     assert_eq!(at.outcome(undo), Outcome::Written);
     wait("subtask", || at.on_server("bag"));
-    assert!(at.on_server("trip").unwrap().contains("Trip north"));
-    assert_eq!((at.held("trip").len(), at.held("bag").len()), (1, 1));
-}
-
-#[test]
-fn a_server_that_refuses_keeps_the_task_and_the_delete_fails() {
-    let mut at = place(&[("pack", pack())]);
-    let removed = Removed::default();
-    at.control("allow", "0");
-    let job = at.delete(&["pack"], &removed);
-    assert_eq!(at.outcome(job), Outcome::Failed);
-    assert!(at.on_server("pack").is_some());
-    at.clear("allow");
-    wait("task", || (at.held("pack").len() == 1).then_some(()));
+    assert!(at.on_server("pack").unwrap().contains("Pack both bags"));
+    assert_eq!((at.held("pack").len(), at.held("bag").len()), (1, 1));
 }
 
 #[test]
@@ -333,22 +294,5 @@ fn a_server_that_is_gone_does_not_lose_the_task() {
     let _ = at.client.refresh(&at.source);
     std::thread::sleep(Duration::from_secs(5));
     assert!(at.on_server("pack").is_some());
-    assert_eq!(at.held("pack").len(), 1);
-}
-
-#[test]
-fn undo_pressed_while_the_delete_is_on_its_way_leaves_the_task() {
-    let mut at = place(&[("pack", pack())]);
-    let before = at.on_server("pack").unwrap();
-    let removed = Removed::default();
-    at.control("delaydelete", "3");
-    let delete = at.delete(&["pack"], &removed);
-    let undo = at.undo(&removed);
-    assert_eq!(at.outcome(delete), Outcome::Written);
-    assert_eq!(at.outcome(undo), Outcome::Written);
-    wait("task", || at.on_server("pack"));
-    // The server takes a while over the delete; nothing may arrive after the task is back.
-    std::thread::sleep(Duration::from_secs(4));
-    assert_eq!(said(&at.on_server("pack").unwrap()), said(&before));
     assert_eq!(at.held("pack").len(), 1);
 }

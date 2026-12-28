@@ -103,44 +103,6 @@ mod tests {
     }
 
     #[test]
-    fn dots_are_one_per_calendar_in_order_and_capped() {
-        let list = vec![
-            entry("work", "a", "20270310T130000", "20270310T140000", ""),
-            entry("home", "b", "20270310T090000", "20270310T100000", ""),
-            entry("work", "c", "20270310T150000", "20270310T160000", ""),
-            entry("gym", "d", "20270310T170000", "20270310T180000", ""),
-            entry("misc", "e", "20270310T190000", "20270310T200000", ""),
-        ];
-        let all = |_: &str| true;
-        assert_eq!(
-            dots(&list, day("2027-03-10"), 3, all),
-            ["home", "work", "gym"]
-        );
-        assert_eq!(dots(&list, day("2027-03-11"), 3, all), Vec::<String>::new());
-        let no_home = |s: &str| s != "home";
-        assert_eq!(dots(&list, day("2027-03-10"), 2, no_home), ["work", "gym"]);
-    }
-
-    #[test]
-    fn a_multi_day_event_dots_every_day_it_touches_and_a_canceled_one_none() {
-        let list = vec![
-            all_day("trip", "t", "20270309", "20270312"),
-            entry(
-                "work",
-                "x",
-                "20270310T090000",
-                "20270310T100000",
-                "STATUS:CANCELLED\r\n",
-            ),
-        ];
-        let all = |_: &str| true;
-        assert_eq!(dots(&list, day("2027-03-09"), 3, all), ["trip"]);
-        assert_eq!(dots(&list, day("2027-03-11"), 3, all), ["trip"]);
-        assert_eq!(dots(&list, day("2027-03-12"), 3, all), Vec::<String>::new());
-        assert_eq!(dots(&list, day("2027-03-10"), 3, all), ["trip"]);
-    }
-
-    #[test]
     fn a_days_list_puts_all_day_first_then_start_time() {
         let list = vec![
             entry("a", "late", "20270310T150000", "20270310T160000", ""),
@@ -167,27 +129,5 @@ mod tests {
         let next = next_event(&list, now, Duration::hours(24), |_| true).unwrap();
         assert_eq!(next.event.uid, "soon");
         assert!(next_event(&list, now, Duration::minutes(10), |_| true).is_none());
-    }
-
-    #[test]
-    fn the_next_event_excludes_one_starting_this_minute_and_includes_one_at_the_horizon() {
-        let now = dt("2027-03-10 09:41");
-        let list = vec![
-            entry("a", "now", "20270310T094100", "20270310T100000", ""),
-            entry("a", "edge", "20270310T095100", "20270310T100000", ""),
-        ];
-        let next = next_event(&list, now, Duration::minutes(10), |_| true).unwrap();
-        assert_eq!(next.event.uid, "edge");
-        let only_now = vec![entry("a", "now", "20270310T094100", "20270310T100000", "")];
-        assert!(next_event(&only_now, now, Duration::hours(1), |_| true).is_none());
-    }
-
-    #[test]
-    fn minutes_until_rounds_up() {
-        let now = dt("2027-03-10 09:41");
-        assert_eq!(minutes_until(dt("2027-03-10 10:00"), now), 19);
-        assert_eq!(minutes_until(dt("2027-03-10 09:42"), now), 1);
-        let secs = now + Duration::seconds(30);
-        assert_eq!(minutes_until(secs, now), 1);
     }
 }

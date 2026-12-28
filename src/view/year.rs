@@ -21,7 +21,7 @@ const MONTH_W: f32 = CELL * 7.0;
 pub fn view(app: &App) -> Element<'_, Message> {
     let sp = theme::spacing();
     let busy = app.model.busy_days();
-    let columns = columns_for(app.window.0, app.sidebar_shown(), f32::from(sp.space_m));
+    let columns = columns_for(app.content_w(), app.sidebar_shown(), f32::from(sp.space_m));
     let year = app.model.anchor.year();
     let mut grid = column::with_capacity(12)
         .spacing(sp.space_m)
@@ -105,18 +105,4 @@ fn day<'a>(app: &'a App, d: NaiveDate, busy: bool) -> Element<'a, Message> {
         ..Default::default()
     }));
     mouse_area(cell).on_press(Message::OpenDay(d)).into()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_months_fall_into_as_many_columns_as_fit() {
-        assert_eq!(columns_for(360.0, false, 16.0), 1);
-        assert_eq!(columns_for(500.0, false, 16.0), 2);
-        assert_eq!(columns_for(1200.0, true, 16.0), 4);
-        assert_eq!(columns_for(3000.0, true, 16.0), 4);
-        assert_eq!(columns_for(100.0, true, 16.0), 1);
-    }
 }

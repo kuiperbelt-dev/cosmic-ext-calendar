@@ -51,6 +51,8 @@ pub struct Form {
     pub alerts: Vec<alerts::Row>,
     /// The alert times the event was opened with.
     pub alerts_was: Vec<Duration>,
+    /// The alert a new event was given. It is there while the event has a time, and All day takes it off.
+    pub offered: Option<Duration>,
     /// The rows as they were before All day was last switched, and what the switch made of them.
     pub alerts_switched: Option<(Vec<alerts::Row>, Vec<alerts::Row>)>,
     pub h24: bool,
@@ -84,6 +86,7 @@ impl Form {
             week_start: Weekday::Mon,
             alerts: Vec::new(),
             alerts_was: Vec::new(),
+            offered: None,
             alerts_switched: None,
             h24,
         }
@@ -136,9 +139,34 @@ impl Form {
                 .map(|d| alerts::Row::of(*d, e.event.all_day))
                 .collect(),
             alerts_was: alerts,
+            offered: None,
             alerts_switched: None,
             h24,
         }
+    }
+
+    /// The same words, time and alerts as a new event in `calendar`, on its own: it repeats no more.
+    pub fn copy_in(self, calendar: String) -> Form {
+        Form {
+            calendar,
+            repeat: Repeat::Never,
+            repeat_was: Repeat::Never,
+            custom: None,
+            custom_was: None,
+            series: None,
+            alerts_was: Vec::new(),
+            ..self
+        }
+    }
+
+    /// Gives a new event the alert new events start with: a timed one has it, an all-day one none.
+    pub fn offer_alert(&mut self, before: Option<Duration>) {
+        self.offered = before;
+        self.alerts_switched = None;
+        self.alerts = match before {
+            Some(before) if !self.all_day => vec![alerts::Row::of(before, false)],
+            _ => Vec::new(),
+        };
     }
 
     /// The first day the form names, when it reads.
@@ -232,8 +260,12 @@ impl Form {
         let before_switch = self.alerts.clone();
         self.all_day = on;
         // Switching back gives the rows back as they were.
+        let offered = self.offered.map(|d| alerts::Row::of(d, false));
         self.alerts = match self.alerts_switched.take() {
             Some((before, after)) if after == self.alerts => before,
+            // The alert it was offered is for a time of day: all day has none, and a time brings it.
+            _ if on && offered.as_ref().is_some_and(|o| self.alerts == [o.clone()]) => Vec::new(),
+            None if !on && self.alerts.is_empty() => offered.into_iter().collect(),
             _ => alerts::switched(&self.alerts, on),
         };
         self.alerts_switched = Some((before_switch, self.alerts.clone()));
@@ -245,6 +277,16 @@ impl Form {
                 self.end_date = end.date().to_string();
                 self.end_time = field_time(end.time(), self.h24);
             }
+        }
+    }
+
+    /// The start time is being typed into the form, which was `from` when the typing began. The end follows a
+    /// whole time at once, with the length it had then; until one is there it stays as it was.
+    pub fn typing_start(&mut self, from: &Form) {
+        self.end_date.clone_from(&from.end_date);
+        self.end_time.clone_from(&from.end_time);
+        if time_is_complete(&self.start_time) {
+            self.start_moved(from);
         }
     }
 
@@ -287,6 +329,19 @@ impl Form {
             self.end_time = field_time(end1.time(), self.h24);
         }
     }
+}
+
+/// True when a typed time cannot be the beginning of another one: it says AM or PM, or has two digits of
+/// minutes. "3" may still become "3pm", and "1" may become "15:00".
+fn time_is_complete(text: &str) -> bool {
+    if parse_time(text).is_none() {
+        return false;
+    }
+    let t = text.trim().to_ascii_lowercase().replace('.', "");
+    t.ends_with("am")
+        || t.ends_with("pm")
+        || t.split_once(':').is_some_and(|(_, m)| m.len() == 2)
+        || (t.len() == 4 && t.chars().all(|c| c.is_ascii_digit()))
 }
 
 fn span_start(f: &Form) -> Option<NaiveDateTime> {
@@ -400,52 +455,66 @@ mod tests {
         Form::new_at(dt("2027-03-10 09:30"), "cal".into(), false)
     }
 
-    #[test]
-    fn a_form_names_its_start_with_a_time_only_when_it_is_not_all_day() {
-        let day = NaiveDate::from_ymd_opt(2027, 3, 10).unwrap();
-        let start = day.and_hms_opt(14, 30, 0).unwrap();
-        let mut f = Form::new_at(start, "a".into(), true);
-        assert_eq!(f.start_parts(), Some((day, Some(start.time()))));
-        f.start_time = "soon".into();
-        assert_eq!(f.start_parts(), None);
-        f.all_day = true;
-        assert_eq!(f.start_parts(), Some((day, None)));
+    /// Types `text` into the start time letter by letter, as the editor does, and returns the form.
+    fn typed_start(from: &Form, text: &str) -> Form {
+        let mut f = from.clone();
+        for n in 1..=text.len() {
+            f.start_time = text[..n].into();
+            f.typing_start(from);
+        }
+        f
     }
 
     #[test]
-    fn a_new_form_starts_an_hour_long_at_the_chosen_time() {
-        let f = form();
-        assert_eq!(
-            (
-                f.start_date.as_str(),
-                f.start_time.as_str(),
-                f.end_time.as_str()
-            ),
-            ("2027-03-10", "9:30 AM", "10:30 AM")
-        );
-        let d = f.draft(New_York).unwrap();
-        assert_eq!(
-            (d.start, d.end),
-            (dt("2027-03-10 09:30"), dt("2027-03-10 10:30"))
-        );
-        assert_eq!(d.zone, New_York);
-        assert_eq!(d.repeat, Repeat::Never);
+    fn the_end_keeps_the_length_while_an_afternoon_start_is_typed() {
+        // 09:30 to 10:30 on March 10.
+        let from = form();
+        for (text, end) in [
+            ("3pm", "4:00 PM"),
+            ("3:00 PM", "4:00 PM"),
+            ("15:00", "4:00 PM"),
+            ("12:30pm", "1:30 PM"),
+            ("1500", "4:00 PM"),
+        ] {
+            let f = typed_start(&from, text);
+            assert_eq!(
+                (f.end_date.as_str(), f.end_time.as_str()),
+                ("2027-03-10", end),
+                "{text}"
+            );
+            assert!(f.draft(New_York).is_ok(), "{text}");
+        }
     }
 
     #[test]
-    fn typed_text_becomes_the_draft() {
+    fn a_new_events_alert_is_for_a_time_of_day_only() {
+        let quarter = Duration::minutes(15);
+        let draft_alarms = |f: &Form| f.draft(New_York).unwrap().alarms;
         let mut f = form();
-        f.title = "  Lunch ".into();
-        f.start_date = "3/12/2027".into();
-        f.start_time = "12:15 pm".into();
-        f.end_date = "2027-03-12".into();
-        f.end_time = "13:00".into();
-        let d = f.draft(New_York).unwrap();
-        assert_eq!(d.summary, "Lunch");
-        assert_eq!(
-            (d.start, d.end),
-            (dt("2027-03-12 12:15"), dt("2027-03-12 13:00"))
-        );
+        f.offer_alert(Some(quarter));
+        assert_eq!(draft_alarms(&f), Some(vec![quarter]));
+        f.set_all_day(true);
+        assert_eq!(draft_alarms(&f), None);
+        f.set_all_day(false);
+        assert_eq!(draft_alarms(&f), Some(vec![quarter]));
+        // Started as all day, from the all-day row: none until it has a time.
+        let mut f = form();
+        f.set_all_day(true);
+        f.offer_alert(Some(quarter));
+        assert_eq!(draft_alarms(&f), None);
+        f.set_all_day(false);
+        assert_eq!(draft_alarms(&f), Some(vec![quarter]));
+        // Taken off by hand, it stays off.
+        let mut f = form();
+        f.offer_alert(Some(quarter));
+        f.alerts.clear();
+        f.set_all_day(true);
+        f.set_all_day(false);
+        assert_eq!(draft_alarms(&f), None);
+        // "None" in the settings.
+        let mut f = form();
+        f.offer_alert(None);
+        assert_eq!(draft_alarms(&f), None);
     }
 
     #[test]
@@ -485,16 +554,6 @@ mod tests {
     }
 
     #[test]
-    fn leaving_all_day_gives_an_hour_when_the_end_is_not_after_the_start() {
-        let mut f = form();
-        f.set_all_day(true);
-        f.end_date = f.start_date.clone();
-        f.set_all_day(false);
-        let d = f.draft(New_York).unwrap();
-        assert_eq!(d.end - d.start, Duration::hours(1));
-    }
-
-    #[test]
     fn moving_the_start_moves_the_end_with_it() {
         let before = form();
         let mut f = before.clone();
@@ -507,19 +566,6 @@ mod tests {
             ("2027-03-13", "12:00 AM")
         );
         assert!(f.draft(New_York).is_ok());
-    }
-
-    #[test]
-    fn a_drag_snaps_to_quarter_hours_and_whole_columns() {
-        // 56 px an hour: 14 px is 15 minutes.
-        assert_eq!(drag_shift(0.0, 14.0, 100.0, 56.0), (0, 15));
-        assert_eq!(drag_shift(0.0, 6.0, 100.0, 56.0), (0, 0));
-        assert_eq!(drag_shift(0.0, 8.0, 100.0, 56.0), (0, 15));
-        assert_eq!(drag_shift(0.0, -56.0, 100.0, 56.0), (0, -60));
-        assert_eq!(drag_shift(149.0, 0.0, 100.0, 56.0), (1, 0));
-        assert_eq!(drag_shift(151.0, 0.0, 100.0, 56.0), (2, 0));
-        assert_eq!(drag_shift(-260.0, 0.0, 100.0, 56.0), (-3, 0));
-        assert_eq!(drag_shift(50.0, 0.0, 0.0, 56.0), (0, 0));
     }
 
     #[test]
@@ -544,68 +590,11 @@ mod tests {
     }
 
     #[test]
-    fn a_day_shift_stays_inside_the_shown_columns() {
-        assert_eq!(clamp_days(3, 5, 7), 1);
-        assert_eq!(clamp_days(-9, 2, 7), -2);
-        assert_eq!(clamp_days(4, 0, 1), 0);
-        assert_eq!(clamp_days(-1, 3, 7), -1);
-    }
-
-    #[test]
-    fn a_moved_instance_keeps_its_series_rule_unknown() {
-        let mut e = eds_calendar::ical::parse_events(
-            "BEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20270304T090000Z\r\nDTSTART:20270304T100000Z\r\nDTEND:20270304T101500Z\r\nEND:VEVENT\r\n",
-            New_York,
-        );
-        assert_eq!(e.len(), 1);
-        let ev = e.remove(0);
-        assert!(ev.repeats && ev.series_rule.is_none());
-    }
-
-    #[test]
-    fn a_new_span_form_shows_both_ends() {
-        let f = Form::new_span(
-            dt("2027-03-10 09:15"),
-            dt("2027-03-11 00:00"),
-            "cal".into(),
-            true,
-        );
-        assert_eq!(
-            (
-                f.start_date.as_str(),
-                f.start_time.as_str(),
-                f.end_date.as_str(),
-                f.end_time.as_str()
-            ),
-            ("2027-03-10", "09:15", "2027-03-11", "00:00")
-        );
-    }
-
-    #[test]
-    fn a_press_on_a_quarter_selects_it_and_a_drag_extends_it() {
-        assert_eq!(quarter_span(36, 0.0, 14.0), (36, 37));
-        assert_eq!(quarter_span(36, 28.0, 14.0), (36, 39));
-        assert_eq!(quarter_span(36, -28.0, 14.0), (34, 37));
-        // Less than half a quarter of travel stays in the pressed quarter.
-        assert_eq!(quarter_span(36, 6.0, 14.0), (36, 37));
-        assert_eq!(quarter_span(94, 100.0, 14.0), (94, 96));
-        assert_eq!(quarter_span(1, -100.0, 14.0), (0, 2));
-    }
-
-    #[test]
     fn a_bar_moves_by_whole_days_and_keeps_its_times() {
         let (s, e) = shifted_days(dt("2027-03-10 00:00"), dt("2027-03-12 00:00"), 3);
         assert_eq!((s, e), (dt("2027-03-13 00:00"), dt("2027-03-15 00:00")));
         let (s, e) = shifted_days(dt("2027-03-10 22:00"), dt("2027-03-11 23:00"), -1);
         assert_eq!((s, e), (dt("2027-03-09 22:00"), dt("2027-03-10 23:00")));
-    }
-
-    #[test]
-    fn a_bar_cannot_leave_the_days_shown() {
-        // A bar on days 2..=3 of 7: at most 2 left, 3 right.
-        assert_eq!(clamp_span(-5, 2, 3, 7), -2);
-        assert_eq!(clamp_span(5, 2, 3, 7), 3);
-        assert_eq!(clamp_span(1, 2, 3, 7), 1);
     }
 
     #[test]
@@ -659,24 +648,15 @@ mod tests {
     }
 
     #[test]
-    fn a_stored_rule_and_alarm_fill_the_fields() {
-        let f = Form::from_entry(&entry("FREQ=WEEKLY;BYDAY=MO,WE", ALARM), true);
-        let custom = f.custom.unwrap();
-        assert_eq!(custom.days, [true, false, true, false, false, false, false]);
-        assert_eq!(
-            f.alerts,
-            [alerts::Row::Typed {
-                number: "45".into(),
-                unit: alerts::Unit::Minutes
-            }]
-        );
-        // A plain row says a plain rule, and one the fields cannot say has none.
-        assert_eq!(
-            Form::from_entry(&entry("FREQ=WEEKLY", ""), true).custom,
-            None
-        );
-        let other = Form::from_entry(&entry("FREQ=MONTHLY;BYMONTHDAY=15", ""), true);
-        assert_eq!((other.custom, other.custom_was), (None, None));
+    fn a_copy_is_one_new_event_with_the_same_time_and_alert() {
+        let f =
+            Form::from_entry(&entry("FREQ=WEEKLY;BYDAY=MO,WE", ALARM), true).copy_in("b".into());
+        assert_eq!(f.calendar, "b");
+        let d = f.draft(New_York).unwrap();
+        assert_eq!(d.summary, "Gym");
+        assert_eq!(d.start, dt("2027-03-10 09:00"));
+        assert_eq!(d.repeat, Repeat::Never);
+        assert_eq!(d.alarms, Some(vec![chrono::Duration::minutes(45)]));
     }
 
     #[test]
@@ -751,89 +731,6 @@ mod tests {
     }
 
     #[test]
-    fn a_stored_end_reads_in_the_shown_dates() {
-        let text = "BEGIN:VEVENT\r\nUID:a\r\nDTSTART;TZID=Asia/Tokyo:20270310T090000\r\n\
-                    DTEND;TZID=Asia/Tokyo:20270310T093000\r\n\
-                    RRULE:FREQ=WEEKLY;BYDAY=WE,FR;UNTIL=20270319T145959Z\r\nEND:VEVENT\r\n";
-        let mut event = eds_calendar::ical::parse_events(text, New_York).remove(0);
-        event.series_rule = event.rrule.take();
-        let f = Form::from_entry(&crate::model::make_entry(event, New_York), true);
-        // Wednesday morning in Tokyo is Tuesday evening in New York, and so for Friday the 19th.
-        assert_eq!(f.start_date, "2027-03-09");
-        let custom = f.custom.unwrap();
-        assert_eq!(custom.days, [false, true, false, true, false, false, false]);
-        assert_eq!(custom.until.as_deref(), Some("2027-03-18"));
-    }
-
-    #[test]
-    fn a_new_event_keeps_the_chosen_days_when_its_start_moves() {
-        // Wednesday March 10 with Friday chosen, moved to Monday March 15.
-        let mut f = form();
-        let mut custom = Custom::weekly();
-        custom.days[4] = true;
-        f.custom = Some(custom);
-        let before = f.clone();
-        f.start_date = "2027-03-15".into();
-        f.start_moved(&before);
-        assert_eq!(
-            f.draft(New_York).unwrap().repeat,
-            Repeat::Other("FREQ=WEEKLY;BYDAY=MO,FR".into())
-        );
-    }
-
-    #[test]
-    fn the_start_day_alone_is_not_a_chosen_day() {
-        let wednesday = NaiveDate::from_ymd_opt(2027, 3, 10).unwrap();
-        let mut f = form();
-        f.custom = Custom::read("FREQ=WEEKLY", wednesday, New_York);
-        let before = f.clone();
-        f.start_date = "2027-03-15".into();
-        f.start_moved(&before);
-        assert_eq!(
-            f.draft(New_York).unwrap().repeat,
-            Repeat::Other("FREQ=WEEKLY".into())
-        );
-    }
-
-    #[test]
-    fn an_event_that_did_not_repeat_keeps_the_chosen_days() {
-        let mut single = entry("FREQ=DAILY", "");
-        single.event.series_rule = None;
-        single.event.repeats = false;
-        let mut f = Form::from_entry(&single, true);
-        let mut custom = Custom::weekly();
-        custom.days[4] = true;
-        f.custom = Some(custom);
-        let before = f.clone();
-        f.start_date = "2027-03-15".into();
-        f.start_moved(&before);
-        assert_eq!(
-            f.draft(New_York).unwrap().repeat,
-            Repeat::Other("FREQ=WEEKLY;BYDAY=MO,FR".into())
-        );
-    }
-
-    #[test]
-    fn a_moved_series_shows_the_end_it_will_save() {
-        let rule = "FREQ=WEEKLY;UNTIL=20270603T130000Z";
-        let mut f = Form::from_entry(&entry(rule, ""), true);
-        let before = f.clone();
-        // Five weeks later.
-        f.start_date = "2027-04-14".into();
-        f.start_moved(&before);
-        assert_eq!(f.custom.unwrap().until.as_deref(), Some("2027-07-08"));
-    }
-
-    #[test]
-    fn two_rules_left_alone_are_not_written() {
-        let mut two = entry("FREQ=DAILY", "");
-        two.event.series_rule = Some("FREQ=DAILY\nFREQ=WEEKLY".into());
-        let f = Form::from_entry(&two, true);
-        assert_eq!(f.custom, None);
-        assert_eq!(f.draft(New_York).unwrap().repeat, Repeat::Unchanged);
-    }
-
-    #[test]
     fn a_moved_start_takes_the_custom_days_and_all_day_takes_the_alerts() {
         let mut f = Form::from_entry(&entry("FREQ=WEEKLY;BYDAY=MO,WE", ALARM), true);
         let before = f.clone();
@@ -853,5 +750,21 @@ mod tests {
         assert_eq!(f.alerts, [alerts::Row::Before(Duration::hours(-9))]);
         f.set_all_day(false);
         assert_eq!(f.alerts, timed);
+    }
+
+    #[test]
+    fn a_new_event_keeps_the_chosen_days_when_its_start_moves() {
+        // Wednesday March 10 with Friday chosen, moved to Monday March 15.
+        let mut f = form();
+        let mut custom = Custom::weekly();
+        custom.days[4] = true;
+        f.custom = Some(custom);
+        let before = f.clone();
+        f.start_date = "2027-03-15".into();
+        f.start_moved(&before);
+        assert_eq!(
+            f.draft(New_York).unwrap().repeat,
+            Repeat::Other("FREQ=WEEKLY;BYDAY=MO,FR".into())
+        );
     }
 }

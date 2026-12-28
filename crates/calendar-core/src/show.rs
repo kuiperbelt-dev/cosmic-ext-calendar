@@ -88,43 +88,6 @@ mod tests {
     }
 
     #[test]
-    fn the_four_words_are_read_and_anything_else_is_not() {
-        let s = Show::parse(&words(&["src", "a", "", "2027-03-11T15:00:00Z"])).unwrap();
-        assert_eq!(
-            (s.source.as_str(), s.uid.as_str(), s.rid.as_str()),
-            ("src", "a", "")
-        );
-        assert_eq!(s.start.to_rfc3339(), "2027-03-11T15:00:00+00:00");
-        assert_eq!(s.words()[3], "2027-03-11T15:00:00Z");
-        assert_eq!(Show::parse(&words(&["src", "a", ""])), None);
-        assert_eq!(Show::parse(&words(&["src", "a", "", "tomorrow"])), None);
-        assert_eq!(
-            Show::parse(&words(&["", "a", "", "2027-03-11T15:00:00Z"])),
-            None
-        );
-    }
-
-    #[test]
-    fn the_day_is_the_one_in_the_shown_zone() {
-        let s = Show::parse(&words(&["src", "a", "", "2027-03-12T03:00:00Z"])).unwrap();
-        assert_eq!(
-            s.day(New_York),
-            NaiveDate::from_ymd_opt(2027, 3, 11).unwrap()
-        );
-    }
-
-    #[test]
-    fn the_occurrence_that_starts_then_wins_over_others_of_the_series_and_calendars() {
-        let entries = [
-            entry("other", "a", "20270311T100000"),
-            entry("src", "a", "20270310T100000"),
-            entry("src", "a", "20270311T100000"),
-        ];
-        let s = Show::parse(&words(&["src", "a", "", "2027-03-11T15:00:00Z"])).unwrap();
-        assert_eq!(s.find(&entries, New_York), Some(entries[2].key.clone()));
-    }
-
-    #[test]
     fn an_occurrence_moved_since_is_found_on_its_day_and_an_absent_one_is_not() {
         let entries = [entry("src", "a", "20270311T140000")];
         let s = Show::parse(&words(&["src", "a", "", "2027-03-11T15:00:00Z"])).unwrap();

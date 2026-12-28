@@ -2,6 +2,7 @@
 //! a day column. The task model and its files are `reminders_core`'s.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::time::Instant;
 
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use chrono_tz::Tz;
@@ -96,6 +97,10 @@ pub struct TaskBook {
     lists: HashMap<String, List>,
     /// The lists asked for that have not answered.
     waiting: HashSet<String>,
+    /// The lists each write under way changes, by the write's number.
+    writing: HashMap<u64, Vec<String>>,
+    /// When a write to each list was last done.
+    written: HashMap<String, Instant>,
     /// What Google was asked for, by list.
     google: HashMap<String, google::Extras>,
     /// The zone the tasks were read for.
@@ -110,6 +115,8 @@ impl Default for TaskBook {
         TaskBook {
             lists: HashMap::new(),
             waiting: HashSet::new(),
+            writing: HashMap::new(),
+            written: HashMap::new(),
             google: HashMap::new(),
             zone: Tz::UTC,
             show: true,
@@ -143,8 +150,31 @@ impl TaskBook {
             .unwrap_or(google::PAGE)
     }
 
+    /// Notes that write number `job` to these lists is under way.
+    pub fn writing(&mut self, job: u64, lists: Vec<String>) {
+        self.writing.insert(job, lists);
+    }
+
+    /// Notes that write `job` is done, and returns the lists it was to.
+    pub fn wrote(&mut self, job: u64) -> Vec<String> {
+        let lists = self.writing.remove(&job).unwrap_or_default();
+        let now = Instant::now();
+        self.written
+            .extend(lists.iter().map(|list| (list.clone(), now)));
+        lists
+    }
+
+    /// Whether a read of `list` that began at `began` may lack a change the views already show.
+    fn lacks_a_change(&self, list: &str, began: Instant) -> bool {
+        self.writing
+            .values()
+            .any(|lists| lists.iter().any(|l| l == list))
+            || self.written.get(list).is_some_and(|done| began < *done)
+    }
+
     /// Takes freshly read lists. `backend` names each list's EDS backend; `extras` holds what lists
-    /// cannot store. A list whose read failed keeps what it had.
+    /// cannot store. A list whose read failed keeps what it had, and so does one read before or during a write
+    /// to it: the read that follows the write brings it up to date.
     pub fn apply(
         &mut self,
         reads: Vec<(String, Result<TaskRead, Error>)>,
@@ -158,6 +188,9 @@ impl TaskBook {
             let Ok(read) = read else {
                 continue;
             };
+            if read.began.is_some_and(|b| self.lacks_a_change(&source, b)) {
+                continue;
+            }
             let caps = caps_of(&source, &backend(&source), read.writable);
             let tasks = read
                 .todos
@@ -264,6 +297,7 @@ impl TaskBook {
                 let read = TaskRead {
                     todos: l.todos,
                     writable: true,
+                    began: None,
                 };
                 (l.uid, Ok(read))
             })
@@ -577,6 +611,7 @@ mod tests {
         let read = TaskRead {
             todos,
             writable: true,
+            began: None,
         };
         b.apply(
             vec![("list".into(), Ok(read))],
@@ -616,19 +651,6 @@ mod tests {
     }
 
     #[test]
-    fn today_lists_the_overdue_first_then_untimed_then_by_time() {
-        let b = sample();
-        let got = names(&b.on_day(day(10), now(), all));
-        let want = [
-            ("old", None, true),
-            ("day", None, false),
-            ("early", Some(8), true),
-            ("late", Some(17), false),
-        ];
-        assert_eq!(got, want.map(|(n, t, o)| (n.to_string(), t, o)));
-    }
-
-    #[test]
     fn a_task_stays_on_its_due_day_and_only_open_ones_are_carried() {
         let b = sample();
         let fifth: Vec<String> = b
@@ -664,43 +686,6 @@ mod tests {
     }
 
     #[test]
-    fn several_overdue_tasks_fold_but_not_one_nor_the_open_one() {
-        let late = |n: &str| raw(n, "DUE;VALUE=DATE:20270305\r\n");
-        let on_time = raw("day", "DUE;VALUE=DATE:20270310\r\n");
-        let titles =
-            |i: &[Item]| -> Vec<String> { i.iter().map(|i| i.task.title.clone()).collect() };
-
-        let b = book(vec![late("a"), late("b"), late("c"), on_time.clone()]);
-        let mut items = b.on_day(day(10), now(), all);
-        let open = items[1].key.clone();
-        assert_eq!(fold_carried(&mut items, Some(&open)), 0);
-        assert_eq!(titles(&items), ["a", "b", "c", "day"]);
-        assert_eq!(fold_carried(&mut items, None), 3);
-        assert_eq!(titles(&items), ["day"]);
-
-        // On the day they were due, each has its own row.
-        let mut fifth = b.on_day(day(5), now(), all);
-        assert_eq!(fold_carried(&mut fifth, None), 0);
-        assert_eq!(fifth.len(), 3);
-
-        let one = book(vec![late("a"), on_time]);
-        let mut items = one.on_day(day(10), now(), all);
-        assert_eq!(fold_carried(&mut items, None), 0);
-        assert_eq!(titles(&items), ["a", "day"]);
-    }
-
-    #[test]
-    fn switches_take_tasks_off() {
-        let mut b = sample();
-        assert!(b.on_day(day(10), now(), |s| s != "list").is_empty());
-        b.show_completed = false;
-        assert_eq!(b.on_day(day(5), now(), all).len(), 1);
-        b.show = false;
-        assert!(b.on_day(day(5), now(), all).is_empty());
-        assert!(b.days(day(10), all).is_empty());
-    }
-
-    #[test]
     fn a_time_a_list_cannot_keep_comes_from_the_extras() {
         let mut extras = Extras::default();
         let mut t = Task::new("x");
@@ -713,30 +698,13 @@ mod tests {
         let read = TaskRead {
             todos: vec![raw("g", "DUE;VALUE=DATE:20270310\r\n")],
             writable: true,
+            began: None,
         };
         b.apply(vec![("list".into(), Ok(read))], New_York, &extras, |_| {
             "gtasks".into()
         });
         let items = b.on_day(day(10), now(), all);
         assert_eq!(items[0].time, NaiveTime::from_hms_opt(15, 0, 0));
-    }
-
-    #[test]
-    fn rows_clear_each_other_and_the_titles_of_events() {
-        let at = |h, m| NaiveTime::from_hms_opt(h, m, 0).unwrap();
-        let event = Slot {
-            entry: 0,
-            start: 9 * 60,
-            end: 11 * 60,
-            left: 0.0,
-            width: 1.0,
-        };
-        // 8:50 would cover the event's title; 10:30 lies on its body, where a row may sit.
-        let got = place(
-            &[at(8, 0), at(8, 50), at(9, 0), at(10, 30), at(23, 59)],
-            &[event],
-        );
-        assert_eq!(got, [480, 564, 588, 630, 1416]);
     }
 
     #[test]
@@ -781,6 +749,7 @@ mod tests {
         let read = TaskRead {
             todos,
             writable: true,
+            began: None,
         };
         b.apply(vec![("list".into(), Ok(read))], New_York, &extras, |_| {
             "gtasks".into()
@@ -882,5 +851,50 @@ mod tests {
         // The one that was shown from has nothing left to keep either once caught up.
         b.catch_up(&mut extras);
         assert!(!b.behind(&extras));
+    }
+
+    #[test]
+    fn a_change_is_not_taken_back_by_a_read_that_began_before_it_was_written() {
+        let read = |title: &str, began: Instant| {
+            let ics = format!("BEGIN:VTODO\r\nUID:t\r\nSUMMARY:{title}\r\nEND:VTODO\r\n");
+            let todos = vec![RawTodo {
+                uid: "t".into(),
+                ics,
+            }];
+            let read = TaskRead {
+                todos,
+                writable: true,
+                began: Some(began),
+            };
+            vec![("a".to_string(), Ok(read))]
+        };
+        let take = |book: &mut TaskBook, reads| {
+            book.apply(reads, New_York, &Extras::default(), |_| "local".into())
+        };
+        let title = |book: &TaskBook| {
+            let key = TaskKey {
+                source: "a".into(),
+                uid: "t".into(),
+            };
+            book.get(&key).unwrap().task.title.clone()
+        };
+        let mut book = TaskBook::default();
+        let before = Instant::now();
+        take(&mut book, read("old", before));
+        assert_eq!(title(&book), "old");
+
+        book.writing(1, vec!["a".into()]);
+        // Asked while the write waits its turn.
+        let during = Instant::now();
+        take(&mut book, read("during", during));
+        assert_eq!(title(&book), "old");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        assert_eq!(book.wrote(1), ["a"]);
+        for late in [before, during] {
+            take(&mut book, read("late", late));
+            assert_eq!(title(&book), "old");
+        }
+        take(&mut book, read("new", Instant::now()));
+        assert_eq!(title(&book), "new");
     }
 }

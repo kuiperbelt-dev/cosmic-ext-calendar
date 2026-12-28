@@ -36,6 +36,8 @@ pub enum QuickMsg {
     Cancel,
     /// "Task" in the editor of a new event.
     FromEditor,
+    /// The row of the alert's list that was picked.
+    Alert(usize),
 }
 
 /// The open quick add box.
@@ -44,6 +46,8 @@ pub struct QuickBox {
     /// The switch, once it has been used; until then the words decide.
     pub chosen: Option<QuickKind>,
     pub input: widget::Id,
+    /// The event's alert, once it has been changed here; until then new events' own.
+    pub alert: Option<Option<chrono::Duration>>,
     /// Listastic's settings, for the list a task goes to.
     settings: Settings,
     /// The new event's editor the box came from: "Event" goes back to it, and a task without a date in its
@@ -135,6 +139,7 @@ impl App {
         self.quick = Some(QuickBox {
             text: String::new(),
             chosen: None,
+            alert: None,
             input: input.clone(),
             settings: crate::reminders::settings(),
             from_editor: None,
@@ -159,6 +164,12 @@ impl App {
                 sections: Vec::new(),
             })
             .collect()
+    }
+
+    /// The alert quick add's event gets when it has a time.
+    pub fn quick_alert(&self) -> Option<chrono::Duration> {
+        let changed = self.quick.as_ref().and_then(|q| q.alert);
+        changed.unwrap_or_else(|| self.new_alert())
     }
 
     pub fn reading(&self) -> Option<Reading> {
@@ -197,7 +208,12 @@ impl App {
             Some(typed) => match_lists(typed, &names).first().map(|i| writable[*i]),
             None => self.model.default_calendar(),
         };
-        let draft = event_draft(q, self.new_event_start(), self.model.zone);
+        let draft = event_draft(
+            q,
+            self.new_event_start(),
+            self.model.zone,
+            self.quick_alert(),
+        );
         let mut rows = Vec::new();
         if !q.title.is_empty() {
             rows.push((fl!("quick-title"), q.title.clone()));
@@ -211,7 +227,7 @@ impl App {
             rows.push((fl!("editor-repeat"), name));
         }
         if let Some(s) = source {
-            rows.push((fl!("editor-calendar"), s.name.clone()));
+            rows.push((fl!("editor-calendar"), self.calendar_label(s)));
         }
         let note = source.is_none().then(|| match &q.list {
             Some(typed) => fl!("quick-no-calendar", name = typed.as_str()),
@@ -259,7 +275,7 @@ impl App {
             match p.list {
                 Some(list) => {
                     rows.push((fl!("quick-list"), list.name.clone()));
-                    let task = plan::reminders(q, &list.id, list.caps.notify).remove(0);
+                    let task = plan::reminders(q, &list.id).remove(0);
                     let lost = list.caps.cannot_keep(&task);
                     if lost.contains(&"time") {
                         note = Some(fl!("quick-date-only", list = list.name.as_str()));
@@ -327,6 +343,11 @@ impl App {
                     return widget::text_input::focus(q.input.clone());
                 }
             }
+            QuickMsg::Alert(i) => {
+                if let Some(q) = &mut self.quick {
+                    q.alert = Some(alert_choices().get(i).copied().flatten());
+                }
+            }
             QuickMsg::Add => return self.quick_add(),
             QuickMsg::Details => {
                 if let Some(Reading {
@@ -335,7 +356,8 @@ impl App {
                 }) = self.reading()
                 {
                     self.quick = None;
-                    let form = form_of(&source, &draft, self.clock24);
+                    let mut form = form_of(&source, &draft, self.clock24);
+                    form.offer_alert(self.quick_alert());
                     let task = self.open_editor(form, None);
                     // The form holds what was typed into the line.
                     if let Some(ed) = &mut self.editor {
@@ -356,15 +378,18 @@ impl App {
         self.quick = None;
         match saves {
             Saves::Event { source, draft } => {
+                self.used_calendar(&source.uid);
+                self.say_unheard(draft.alarms.is_some());
                 let now = chrono::Utc::now();
                 let component = write::new_component(&draft, &write::new_uid(now), now);
                 let back = Step::RemoveEvent {
                     source: source.clone(),
                     component: component.clone(),
                 };
+                let day = self.off_view(draft.start.date());
                 let job = self.send_steps(vec![Step::CreateEvent { source, component }]);
                 self.offer_undo(
-                    Change::Added,
+                    Change::Added(day),
                     Back::Steps {
                         job,
                         steps: vec![back],
@@ -393,10 +418,11 @@ impl App {
                     task: Box::new(kept.clone()),
                     zone: self.model.zone,
                 };
+                let day = task.due.and_then(|d| self.off_view(d.date()));
                 let job = self.send_steps(vec![Step::CreateTask { source, ics }]);
                 self.report_extras(saved);
                 self.offer_undo(
-                    Change::Added,
+                    Change::Added(day),
                     Back::Steps {
                         job,
                         steps: vec![back],
@@ -407,6 +433,14 @@ impl App {
             }
         }
     }
+}
+
+/// The rows of a list that picks the alert of new events: none, or a time before the start.
+pub fn alert_choices() -> Vec<Option<chrono::Duration>> {
+    let offered = calendar_core::alerts::presets(false);
+    std::iter::once(None)
+        .chain(offered.into_iter().map(Some))
+        .collect()
 }
 
 /// The editor's fields for a draft that has not been written.

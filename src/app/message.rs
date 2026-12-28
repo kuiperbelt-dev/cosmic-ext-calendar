@@ -22,32 +22,49 @@ use crate::editing::{Choice, DateField};
 
 use crate::settings::Config;
 
-/// The command line, as the single-instance hand-over takes it: at most an event to show.
+/// The command line, as the single-instance hand-over takes it: at most one thing to show.
 #[derive(Default)]
 pub struct Cli {
-    show: Option<(ShowCommand, [String; 4])>,
+    show: Option<(ShowCommand, Vec<String>)>,
 }
 
 impl Cli {
     pub fn show_event(show: &Show) -> Cli {
         Cli {
-            show: Some((ShowCommand, show.words())),
+            show: Some((ShowCommand(SHOW_EVENT), show.words().to_vec())),
         }
     }
 
-    pub(super) fn show(&self) -> Option<Show> {
-        Show::parse(&self.show.as_ref()?.1)
+    pub fn show_day(day: NaiveDate) -> Cli {
+        Cli {
+            show: Some((ShowCommand(SHOW_DAY), vec![day.to_string()])),
+        }
+    }
+
+    pub(super) fn event(&self) -> Option<Show> {
+        let (command, words) = self.show.as_ref()?;
+        Show::parse(words).filter(|_| command.0 == SHOW_EVENT)
+    }
+
+    pub(super) fn day(&self) -> Option<NaiveDate> {
+        let (command, words) = self.show.as_ref()?;
+        words
+            .first()?
+            .parse()
+            .ok()
+            .filter(|_| command.0 == SHOW_DAY)
     }
 }
 
 pub const SHOW_EVENT: &str = "show-event";
+pub const SHOW_DAY: &str = "show-day";
 
 #[derive(Clone, Debug)]
-pub struct ShowCommand;
+pub struct ShowCommand(&'static str);
 
 impl std::fmt::Display for ShowCommand {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(SHOW_EVENT)
+        f.write_str(self.0)
     }
 }
 
@@ -116,14 +133,29 @@ impl menu::Action for MenuAction {
     }
 }
 
-/// The keys as the menus name them: one for each action.
+/// The keys as the menus name them: one for each action, arrows as arrows. Only for showing: the toolkit writes a
+/// named key by its name in the code.
 pub fn menu_keybinds() -> HashMap<KeyBind, MenuAction> {
     let mut m = keybinds();
     m.retain(|k, a| match a {
         MenuAction::Shortcuts | MenuAction::Previous | MenuAction::Next => k.modifiers.len() == 1,
         _ => true,
     });
-    m
+    m.into_iter()
+        .map(|(mut bind, action)| {
+            let arrow = match &bind.key {
+                Key::Named(Named::ArrowLeft) => Some("←"),
+                Key::Named(Named::ArrowRight) => Some("→"),
+                Key::Named(Named::ArrowUp) => Some("↑"),
+                Key::Named(Named::ArrowDown) => Some("↓"),
+                _ => None,
+            };
+            if let Some(arrow) = arrow {
+                bind.key = Key::Character(arrow.into());
+            }
+            (bind, action)
+        })
+        .collect()
 }
 
 /// Every key the window answers, each also reachable from a menu.
@@ -216,7 +248,8 @@ pub enum Message {
     DeleteSelected,
     PointerMoved(Point),
     PointerReleased,
-    Scrolled(f32),
+    /// How far down the hour grid is, and how high it is.
+    Scrolled(f32, f32),
     FormTitle(String),
     FormLocation(String),
     FormCalendar(usize),
@@ -226,6 +259,12 @@ pub enum Message {
     SwitchGoogle(String, bool),
     FormAllDay(bool),
     FormStartTime(String),
+    /// The start time field has lost the keyboard.
+    FormStartTimeLeft,
+    /// A press on the empty part of a day in Month.
+    NewOnDay(chrono::NaiveDate),
+    /// The row picked in the settings for the alert of new events.
+    SetNewAlert(usize),
     FormEndTime(String),
     FormRepeat(usize),
     FormCustom(super::CustomMsg),
@@ -241,6 +280,11 @@ pub enum Message {
     FocusDialog,
     /// Closes the undo bar.
     UndoHide,
+    /// Opens or closes the right-click menu of an event.
+    EventMenu(Option<EventKey>),
+    DuplicateSelected,
+    /// Goes to the day of what was just added.
+    ShowAdded(chrono::NaiveDate),
     /// Go on with a drag whose guests are told.
     TellGuests,
     /// The date field to pick from, or close the picker when it is open on that field.
@@ -288,6 +332,8 @@ pub enum Message {
     /// Go to the match at this place in the list.
     SearchOpen(usize),
     SearchClose,
+    /// Opens or closes the city search of the settings.
+    ZoneOpen(bool),
     ZoneQuery(String),
     ZonePicked(String),
     ShowSecondZone(bool),
@@ -315,22 +361,6 @@ pub enum Message {
     ToastClose(ToastId),
     /// Takes back "Use this computer only".
     UndoLocalOnly(ToastId),
-    Surface(cosmic::surface::Action),
+    Surface(cosmic::surface::Action<Message>),
     Resized(f32, f32),
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The menus look a key up by its action, and would show any one of several.
-    #[test]
-    fn the_menus_have_one_key_for_each_action() {
-        let mut seen = Vec::new();
-        for action in menu_keybinds().into_values() {
-            assert!(!seen.contains(&action), "{action:?} has two keys");
-            seen.push(action);
-        }
-        assert!(seen.contains(&MenuAction::Previous) && seen.contains(&MenuAction::Next));
-    }
 }

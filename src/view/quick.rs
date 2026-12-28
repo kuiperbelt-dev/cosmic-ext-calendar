@@ -4,7 +4,8 @@ use cosmic::iced::{Alignment, Length};
 use cosmic::widget::{self, button, column, container, row, text};
 use cosmic::{Element, theme};
 
-use crate::app::{App, Message, QuickKind, QuickMsg};
+use super::options::before_words;
+use crate::app::{App, Message, QuickKind, QuickMsg, Saves, alert_choices};
 use crate::fl;
 
 const LABEL_W: f32 = 84.0;
@@ -28,6 +29,28 @@ pub fn kind_switch<'a>(current: QuickKind, event: Message, task: Message) -> Ele
         .spacing(theme::spacing().space_xxs)
         .push(choice(fl!("quick-event"), QuickKind::Event, event))
         .push(choice(fl!("quick-task"), QuickKind::Task, task))
+        .into()
+}
+
+/// "Alert" and the time before the start, to change.
+fn alert_line(app: &App) -> Element<'_, Message> {
+    let alert = app.quick_alert();
+    let choices = alert_choices();
+    let at = choices.iter().position(|c| *c == alert);
+    let names = choices
+        .iter()
+        .map(|c| match c {
+            None => fl!("alert-none"),
+            Some(before) => before_words(*before, false, app.clock24),
+        })
+        .collect::<Vec<_>>();
+    let list = widget::dropdown(names, at, |i| Message::Quick(QuickMsg::Alert(i)))
+        .padding(super::editor::dropdown_padding());
+    row::with_capacity(2)
+        .spacing(theme::spacing().space_s)
+        .align_y(Alignment::Center)
+        .push(text::caption(fl!("editor-alert")).width(Length::Fixed(LABEL_W)))
+        .push(super::keys::escape_closes_list(list, Message::ListClosed))
         .into()
 }
 
@@ -73,9 +96,13 @@ pub fn dialog(app: &App) -> Option<Element<'_, Message>> {
         rows = rows.push(container(line).height(Length::Fixed(ROW_H)));
     }
     let note = reading.note.clone().filter(|_| typed).unwrap_or_default();
-    col = col
-        .push(rows)
-        .push(container(text::caption(note)).height(Length::Fixed(NOTE_H)));
+    col = col.push(rows);
+    // A task has its own alert from its words, so this line is the event's alone.
+    if reading.kind == QuickKind::Event {
+        let timed = !matches!(&reading.saves, Some(Saves::Event { draft, .. }) if draft.all_day);
+        col = col.push(account_bar::slots::reserve(alert_line(app), timed));
+    }
+    col = col.push(container(text::caption(note)).height(Length::Fixed(NOTE_H)));
     let ready = reading.saves.is_some();
     // Come from the editor, this dialog takes the editor's size, so the Event / Task switch stays put.
     let body: Element<'_, Message> = match &quick.from_editor {

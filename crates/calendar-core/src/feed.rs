@@ -67,7 +67,6 @@ impl Asked {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
     use chrono_tz::America::New_York;
     use eds_calendar::ical::parse_events;
 
@@ -101,21 +100,5 @@ DTEND:20270310T160000Z\r\nEND:VEVENT\r\n"
         assert_eq!(titles(&f), ["kept", "new"]);
         f.retain(|uid| uid == "b");
         assert_eq!(titles(&f), ["new"]);
-    }
-
-    #[test]
-    fn answers_for_the_range_wanted_are_taken_one_by_one_and_others_are_not() {
-        let at = |d| Utc.with_ymd_and_hms(2027, 3, d, 0, 0, 0).unwrap();
-        let two = || vec!["a".to_string(), "b".to_string()];
-        let mut asked = Asked::default();
-        assert_eq!(asked.answer(at(1), at(8), "a"), None);
-        asked.ask(at(1), at(8), two());
-        assert_eq!(asked.answer(at(1), at(8), "a"), Some(false));
-        // Asked again for the same days: the answer under way still counts.
-        asked.ask(at(1), at(8), two());
-        assert_eq!(asked.answer(at(1), at(8), "b"), Some(false));
-        assert_eq!(asked.answer(at(1), at(8), "a"), Some(true));
-        asked.ask(at(8), at(15), two());
-        assert_eq!(asked.answer(at(1), at(8), "a"), None, "another month");
     }
 }

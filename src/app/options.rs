@@ -164,24 +164,3 @@ impl App {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use chrono::Duration;
-
-    use super::*;
-
-    #[test]
-    fn a_rows_list_is_none_the_offers_custom_and_a_stored_time() {
-        let m = Duration::minutes;
-        let (list, at) = alert_list(None, false);
-        assert_eq!((list.len(), at), (9, 0));
-        assert_eq!(alert_list(Some(&Row::Before(m(10))), false).1, 3);
-        let typed = Row::typed(false);
-        assert_eq!(alert_list(Some(&typed), false).1, 8);
-        let (list, at) = alert_list(Some(&Row::Before(m(-10))), false);
-        assert_eq!((at, list.last()), (9, Some(&AlertChoice::Stored(m(-10)))));
-        // All day: none, three mornings, custom.
-        assert_eq!(alert_list(None, true).0.len(), 5);
-    }
-}

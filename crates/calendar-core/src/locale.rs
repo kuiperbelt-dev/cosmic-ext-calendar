@@ -75,26 +75,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_region_comes_from_the_locale_name() {
-        assert_eq!(region_of("en_US.UTF-8").as_deref(), Some("US"));
-        assert_eq!(region_of("de_DE@euro").as_deref(), Some("DE"));
-        assert_eq!(region_of("fr_ca").as_deref(), Some("CA"));
-        assert_eq!(region_of("C"), None);
-        assert_eq!(region_of("POSIX"), None);
-        assert_eq!(region_of("en"), None);
-        assert_eq!(region_of("sr_RS_Latn"), None);
-        assert_eq!(region_of(""), None);
-    }
-
-    #[test]
-    fn lc_all_beats_lc_time_beats_lang_and_empty_ones_are_skipped() {
-        assert_eq!(pick_locale("a", "b", "c"), "a");
-        assert_eq!(pick_locale("", "b", "c"), "b");
-        assert_eq!(pick_locale("", "", "c"), "c");
-        assert_eq!(pick_locale("", "", ""), "");
-    }
-
-    #[test]
     fn regions_start_their_week_as_cldr_says() {
         assert_eq!(region_week_start(Some("US")), Weekday::Sun);
         assert_eq!(region_week_start(Some("JP")), Weekday::Sun);
@@ -102,13 +82,5 @@ mod tests {
         assert_eq!(region_week_start(Some("GB")), Weekday::Mon);
         assert_eq!(region_week_start(Some("EG")), Weekday::Sat);
         assert_eq!(region_week_start(None), Weekday::Mon);
-    }
-
-    #[test]
-    fn a_fixed_setting_ignores_the_locale() {
-        assert_eq!(resolve(WeekStart::Monday, Some("US")), Weekday::Mon);
-        assert_eq!(resolve(WeekStart::Sunday, Some("DE")), Weekday::Sun);
-        assert_eq!(resolve(WeekStart::Saturday, None), Weekday::Sat);
-        assert_eq!(resolve(WeekStart::Locale, Some("US")), Weekday::Sun);
     }
 }

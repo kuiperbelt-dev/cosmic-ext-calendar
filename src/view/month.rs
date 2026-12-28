@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use calendar_core::format::time_label;
 use calendar_core::model::MonthWeek;
 use calendar_core::pack::Bar;
-use calendar_core::rows;
+use calendar_core::rows::{self, Kind};
 use chrono::{Datelike, NaiveDate};
 use cosmic::iced::widget::container::Style;
 use cosmic::iced::widget::{responsive, stack};
@@ -68,30 +68,26 @@ fn rows_in(week_h: f32) -> usize {
     ((week_h - DATE_ROW_H) / ROW_H).floor().max(0.0) as usize
 }
 
-/// Each day's lines: untimed tasks, then events and timed tasks by time.
+/// Each day's lines: events by time, then open tasks, then finished ones.
 fn listed<'a>(app: &'a App, w: &MonthWeek) -> Vec<Vec<Line<'a>>> {
     let m = &app.model;
     w.days
         .iter()
         .zip(&w.timed)
         .map(|(day, timed)| {
-            let mut lines: Vec<(Option<chrono::NaiveTime>, Line)> = tasks::rows(app, *day)
-                .into_iter()
-                .map(|t| {
-                    let time = match &t {
-                        TaskRow::Task(item) => item.time,
-                        TaskRow::Overdue(_) => None,
-                    };
-                    (time, Line::Task(t))
-                })
-                .chain(
-                    timed
-                        .iter()
-                        .map(|idx| (Some(m.entries()[*idx].start.time()), Line::Event(*idx))),
-                )
-                .collect();
-            lines.sort_by_key(|(t, _)| *t);
-            lines.into_iter().map(|(_, l)| l).collect()
+            let tasks = tasks::rows(app, *day).into_iter().map(|t| {
+                let (kind, time) = match &t {
+                    TaskRow::Task(item) if item.task.done => (Kind::DoneTask, item.time),
+                    TaskRow::Task(item) => (Kind::OpenTask, item.time),
+                    TaskRow::Overdue(_) => (Kind::OpenTask, None),
+                };
+                (kind, time, Line::Task(t))
+            });
+            let events = timed.iter().map(|idx| {
+                let time = m.entries()[*idx].start.time();
+                (Kind::Event, Some(time), Line::Event(*idx))
+            });
+            rows::month_order(events.chain(tasks).collect())
         })
         .collect()
 }
@@ -124,12 +120,17 @@ fn week<'a>(app: &'a App, w: &MonthWeek, week_h: f32, fitting: usize) -> Element
     let tint = app.drag_days();
     for ((day, lines), shown) in w.days.iter().zip(listed).zip(&fit.days) {
         let d = *day;
-        let number = style::day_number(
-            day.day(),
-            *day == m.today,
-            day.month() != anchor_month,
-            24.0,
+        let number = day_cursor(
+            style::day_number(
+                day.day(),
+                *day == m.today,
+                day.month() != anchor_month,
+                24.0,
+            ),
+            d == m.anchor,
         );
+        // The number opens the day; the rest of the cell takes a new event.
+        let number = mouse_area(number).on_press(Message::OpenDay(d));
         let mut head = row::with_capacity(3).align_y(Alignment::Center);
         // A week too low for any row counts beside the day's number.
         if shown.more > 0 && shown.more_row.is_none() {
@@ -162,14 +163,16 @@ fn week<'a>(app: &'a App, w: &MonthWeek, week_h: f32, fitting: usize) -> Element
             cell = cell.push(container(content).height(Length::Fixed(ROW_H)));
         }
         let lit = tint.is_some_and(|(a, b)| a <= *day && *day <= b);
-        cells = cells.push(style::drop_tint(
+        let cell = style::drop_tint(
             row::with_capacity(2)
                 .push(vline())
-                .push(cell.width(Length::Fill))
+                .push(cell.width(Length::Fill).height(Length::Fill))
                 .width(Length::Fill)
                 .into(),
             lit,
-        ));
+        );
+        // Events, tasks and counts inside take their own presses first.
+        cells = cells.push(mouse_area(cell).on_press(Message::NewOnDay(d)));
     }
     let visible: Vec<Bar> = w
         .bars
@@ -185,6 +188,20 @@ fn week<'a>(app: &'a App, w: &MonthWeek, week_h: f32, fitting: usize) -> Element
     stack([cells.height(Length::Fill).into(), bars.into()])
         .width(Length::Fill)
         .height(Length::Fixed(week_h))
+        .into()
+}
+
+/// The ring of the day the arrow keys are on, as in Year.
+fn day_cursor<'a>(number: Element<'a, Message>, here: bool) -> Element<'a, Message> {
+    container(number)
+        .class(theme::Container::custom(move |t| Style {
+            border: Border {
+                radius: 12.0.into(),
+                width: if here { 2.0 } else { 0.0 },
+                color: t.cosmic().accent.base.into(),
+            },
+            ..Default::default()
+        }))
         .into()
 }
 
