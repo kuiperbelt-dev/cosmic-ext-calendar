@@ -79,6 +79,16 @@
   </provides>
 
   <releases>
+    <release version="0.1.3" date="2026-12-30">
+      <description>
+        <ul>
+          <li>Security: an event in a shared calendar or an invitation could send a file of your computer to the server when you changed or answered it (CVE-2026-110777 in Evolution Data Server). Calendar leaves such attachments out</li>
+          <li>Buttons and spacing follow the density set in COSMIC</li>
+          <li>The applet's popup keeps its bottom buttons in view</li>
+          <li>Add alert, Undo and Sign in are buttons</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.2" date="2026-12-28">
       <description>
         <ul>

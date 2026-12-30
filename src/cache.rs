@@ -1,12 +1,11 @@
 //! Where the copy of what was last shown is kept (`calendar_core::cache`), and the thread that writes it.
 
+use cosmic_ext_log::{debug, warning};
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use calendar_core::cache::{self, Snapshot};
-
-use crate::app::log;
 
 /// How long the views must have been quiet before the copy is written.
 const SETTLE: Duration = Duration::from_millis(500);
@@ -47,13 +46,14 @@ impl Saver {
                     Ok(()) => {
                         let events: usize = copy.calendars.iter().map(|c| c.events.len()).sum();
                         let tasks: usize = copy.lists.iter().map(|l| l.todos.len()).sum();
-                        log(&format!(
+                        debug!(
+                            "copy-saved",
                             "copy saved: {events} events, {tasks} tasks, {} ms",
                             started.elapsed().as_millis()
-                        ));
+                        );
                         written = Some(copy);
                     }
-                    Err(e) => log(&format!("copy not saved: {}", e.kind())),
+                    Err(e) => warning!("copy-not-saved", "The copy was not saved: {}", e.kind()),
                 }
             }
         });

@@ -1,13 +1,14 @@
 //! Whether this computer's own calendars already hold events: then the first-run screen has nothing to
 //! offer that the user needs first.
 
+use cosmic_ext_log::debug;
 use std::time::Duration;
 
 use cosmic::app::Task;
 use cosmic::widget::toaster::Toast;
 use eds_calendar::{Client, Source};
 
-use super::{App, Message, log};
+use super::{App, Message};
 use crate::fl;
 
 /// How long one question to EDS may take.
@@ -60,7 +61,7 @@ impl App {
     }
 
     pub(super) fn local_events_answered(&mut self, found: bool) -> Task<Message> {
-        log(&format!("local events: {found}"));
+        debug!("window", "local events: {found}");
         let was_there = self.local_events == Some(true);
         self.local_events = Some(found);
         // The hour grid comes on screen only now, so it is placed now.

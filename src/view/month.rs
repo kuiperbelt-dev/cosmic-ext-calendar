@@ -13,7 +13,7 @@ use cosmic::iced::{Alignment, Border, Length};
 use cosmic::widget::{self, column, container, mouse_area, row, text};
 use cosmic::{Element, theme};
 
-use super::grid::{BAR_GAP, BAR_H, bar_lines};
+use super::grid::{BAR_H, CHIP_INSET, bar_lines};
 use super::popover;
 use super::style::{self, entry_color, hline, one_line, vline, weekday_short};
 use super::tasks::{self, TaskRow};
@@ -23,7 +23,7 @@ use crate::fl;
 const DATE_ROW_H: f32 = 30.0;
 const WEEKDAY_ROW_H: f32 = 28.0;
 /// Bars and lines take rows of this height, so they line up.
-const ROW_H: f32 = BAR_H + BAR_GAP;
+const ROW_H: f32 = BAR_H;
 const DOT: f32 = 8.0;
 
 pub fn view(app: &App) -> Element<'_, Message> {
@@ -252,7 +252,7 @@ fn timed_line<'a>(app: &'a App, idx: usize) -> Element<'a, Message> {
     let selected = app.ringed(&e.key);
     let c = container(line)
         .padding([0.0, 4.0])
-        .height(Length::Fixed(BAR_H))
+        .height(Length::Fixed(BAR_H - 2.0 * CHIP_INSET))
         .width(Length::Fill)
         .class(theme::Container::custom(move |t| Style {
             text_color: Some(if past {
@@ -269,6 +269,7 @@ fn timed_line<'a>(app: &'a App, idx: usize) -> Element<'a, Message> {
             },
             ..Default::default()
         }));
+    let c = container(c).padding([CHIP_INSET, 0.0]);
     container(popover::clickable(app, e, c.into()))
         .padding([0.0, 2.0])
         .into()

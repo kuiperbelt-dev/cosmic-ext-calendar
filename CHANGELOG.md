@@ -1,5 +1,16 @@
 # Calendar changelog
 
+## 0.1.3 (2026-12-30)
+
+- Security: an event in a shared calendar or an invitation could make the calendar service send a file of your
+  computer to the server when you changed or answered it (CVE-2026-110777 in Evolution Data Server). Calendar leaves
+  such attachments out.
+- Buttons and spacing follow the density set in COSMIC.
+- The search button at the top is shown whole.
+- The applet's popup keeps its bottom buttons in view; what is between them and the month scrolls.
+- Add alert in the event editor and Undo in the message at the bottom are buttons.
+- Sign in in the sidebar and Undo check-off in the applet are buttons.
+
 ## 0.1.2 (2026-12-28)
 
 - **+ New** is over the calendar now, beside **Today**.

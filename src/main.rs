@@ -13,7 +13,18 @@ const USAGE: &str = "usage: cosmic-ext-calendar
        cosmic-ext-calendar --version | --help";
 
 fn main() {
-    cosmic_ext_calendar::install_panic_hook();
+    let start = if std::env::args_os()
+        .skip(1)
+        .any(|a| ["--version", "-V", "--help", "-h"].iter().any(|b| a == *b))
+    {
+        cosmic_ext_log::start_quietly
+    } else {
+        cosmic_ext_log::start
+    };
+    start("cosmic-ext-calendar", env!("CARGO_PKG_VERSION"));
+    reminders_core::on_trouble(|kind, text| {
+        cosmic_ext_log::line(cosmic_ext_log::Level::Warning, kind, format_args!("{text}"));
+    });
     cosmic_ext_calendar::take_over();
     // `args()` panics on text that is not UTF-8, and would print it.
     let args: Vec<String> = match std::env::args_os()
@@ -66,7 +77,8 @@ fn main() {
                 .min_height(480.0),
         );
     if let Err(e) = cosmic::app::run_single_instance::<App>(settings, flags) {
-        say!("{} the window stopped: {e}", cosmic_ext_calendar::clock());
+        cosmic_ext_log::error!("window-failed", "The window could not run");
+        cosmic_ext_log::debug!("window-failed", "{e}");
         std::process::exit(1);
     }
 }

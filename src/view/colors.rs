@@ -14,7 +14,7 @@ use crate::app::{App, ColorMsg, Message};
 use crate::fl;
 
 const SWATCH: f32 = 22.0;
-const MORE_W: f32 = 20.0;
+const MORE_W: f32 = 24.0;
 pub const PICKER_W: f32 = 300.0;
 const PER_ROW: usize = 6;
 

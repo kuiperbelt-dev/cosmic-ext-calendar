@@ -26,9 +26,11 @@ pub const HOUR_H: f32 = 56.0;
 const GUTTER_W: f32 = 64.0;
 /// Height the header, top bar, day header and all-day row take above the hour rows.
 pub const CHROME_ABOVE_HOURS: f32 = 48.0 + 56.0 + 64.0;
-pub const BAR_H: f32 = 22.0;
-pub const BAR_GAP: f32 = 2.0;
-const MIN_CHIP_H: f32 = 22.0;
+/// A row of the all-day area and of a month week. What is clicked in it fills it; what is drawn stands
+/// [`CHIP_INSET`] inside, so that rows are apart to the eye.
+pub const BAR_H: f32 = 24.0;
+pub const CHIP_INSET: f32 = 1.0;
+const MIN_CHIP_H: f32 = 24.0;
 /// Events with at least this much height get a second line for the time.
 const TWO_LINE_H: f32 = 40.0;
 /// A block narrower than this inside, in pixels, has no room for a title and marks beside each other.
@@ -143,7 +145,7 @@ fn all_day<'a>(app: &'a App, layout: &GridLayout) -> Element<'a, Message> {
         .chain([layout.bar_rows, 1])
         .max()
         .unwrap_or(1);
-    let height = used as f32 * (BAR_H + BAR_GAP) + BAR_GAP;
+    let height = used as f32 * BAR_H + 2.0 * CHIP_INSET;
     let label = container(text::caption(fl!("all-day")))
         .width(gutter_w(app))
         .padding([4.0, 8.0, 0.0, 0.0])
@@ -162,7 +164,7 @@ fn all_day<'a>(app: &'a App, layout: &GridLayout) -> Element<'a, Message> {
     let mut layers: Vec<Element<'a, Message>> = vec![
         lines.height(Length::Fixed(height)).into(),
         container(bars)
-            .padding([BAR_GAP, 0.0, 0.0, 0.0])
+            .padding([CHIP_INSET, 0.0, 0.0, 0.0])
             .width(Length::Fill)
             .into(),
     ];
@@ -186,7 +188,7 @@ fn task_columns<'a>(
 ) -> Element<'a, Message> {
     let mut cols = row::with_capacity(days.len());
     for ((day, items), shown) in days.iter().zip(untimed).zip(fit) {
-        let mut col = column::with_capacity(used).spacing(BAR_GAP);
+        let mut col = column::with_capacity(used);
         let mut items = items.iter().zip(shown.lines.iter()).peekable();
         for r in 0..used {
             col = col.push(
@@ -211,7 +213,7 @@ fn task_columns<'a>(
         cols = cols.push(container(col).width(Length::Fill).padding([0.0, 1.0]));
     }
     container(cols)
-        .padding([BAR_GAP, 0.0, 0.0, 0.0])
+        .padding([CHIP_INSET, 0.0, 0.0, 0.0])
         .width(Length::Fill)
         .into()
 }
@@ -219,7 +221,7 @@ fn task_columns<'a>(
 /// Rows of bars across `cols` equal columns. Each bar is placed by weighting spacers and the bar by
 /// the columns they cover.
 pub fn bar_lines<'a>(app: &'a App, bars: &[Bar], rows: usize, cols: usize) -> Element<'a, Message> {
-    let mut out = column::with_capacity(rows.max(1)).spacing(BAR_GAP);
+    let mut out = column::with_capacity(rows.max(1));
     for r in 0..rows {
         let mut in_row: Vec<&Bar> = bars.iter().filter(|b| b.row == r).collect();
         in_row.sort_by_key(|b| b.col);
@@ -266,9 +268,10 @@ fn bar<'a>(app: &'a App, b: &Bar) -> widget::Container<'a, Message, cosmic::Them
         entry_color(app, e),
         weight,
         selected,
-        Length::Fixed(BAR_H),
+        Length::Fixed(BAR_H - 2.0 * CHIP_INSET),
     );
-    container(popover::clickable(app, e, c)).padding([0.0, 1.0])
+    let c = container(c).padding([CHIP_INSET, 0.0]);
+    container(popover::clickable(app, e, c.into())).padding([0.0, 1.0])
 }
 
 fn hours<'a>(app: &'a App, layout: &GridLayout) -> Element<'a, Message> {

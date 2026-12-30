@@ -1,5 +1,6 @@
 //! The color menu of a sidebar row: what is open, and storing the color picked.
 
+use cosmic_ext_log::warning;
 use std::collections::BTreeMap;
 
 use cosmic::app::Task;
@@ -7,7 +8,7 @@ use cosmic::iced::Color;
 use cosmic::widget::color_picker::{ColorPickerModel, ColorPickerUpdate};
 use eds_calendar::{Error, Op, Source};
 
-use super::{App, Message, log};
+use super::{App, Message};
 use crate::fl;
 use crate::view::colors::PICKER_W;
 use crate::view::reveal;
@@ -157,7 +158,7 @@ impl App {
             return false;
         };
         if let Err(e) = result {
-            log(&format!("color not stored: {e}"));
+            warning!("color-not-stored", "color not stored: {e}");
         }
         self.keep_colors(own);
         true

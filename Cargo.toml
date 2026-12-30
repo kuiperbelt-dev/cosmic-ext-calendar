@@ -1,6 +1,6 @@
 [package]
 name = "cosmic-ext-calendar"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "Calendar for the COSMIC desktop"
@@ -21,6 +21,8 @@ calendar-core = { path = "crates/calendar-core" }
 cosmic-ext-parts = { path = "vendor/cosmic-ext-parts" }
 # Takes along what goes by the ID of the releases before.
 cosmic-ext-new-id = { path = "vendor/cosmic-ext-parts/new-id" }
+# Lines for the system log.
+cosmic-ext-log = { path = "vendor/cosmic-ext-parts/log" }
 # Software renderer only: the GPU renderer starts later and uses more memory (docs/DESIGN.md).
 libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["about", "applet", "winit", "wayland", "tokio", "multi-window", "desktop", "desktop-systemd-scope", "single-instance", "xdg-portal", "a11y"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }

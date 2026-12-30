@@ -17,7 +17,7 @@ use crate::app::{App, Message, TaskMsg};
 use crate::fl;
 
 /// The height of a task's row.
-pub const TASK_H: f32 = 22.0;
+pub const TASK_H: f32 = super::grid::BAR_H;
 const CIRCLE: f32 = 12.0;
 const CARD_W: f32 = 320.0;
 
@@ -57,7 +57,7 @@ pub fn circle<'a, M: Clone + 'static>(
             }
         }));
     button::custom(ring)
-        .padding((TASK_H - CIRCLE) / 2.0 - 1.0)
+        .padding((TASK_H - CIRCLE) / 2.0)
         .class(theme::Button::Icon)
         .on_press_maybe(press)
         .into()

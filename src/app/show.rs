@@ -6,15 +6,16 @@ use calendar_core::show::Show;
 use chrono::{NaiveDate, Timelike};
 use cosmic::Application;
 use cosmic::app::Task;
+use cosmic_ext_log::debug;
 
-use super::{App, Message, log};
+use super::{App, Message};
 use crate::fl;
 use crate::view;
 
 impl App {
     /// Goes to the day of the event, and opens its card once that day has been read.
     pub(super) fn show_event(&mut self, show: Show) -> Task<Message> {
-        log("asked to show an event");
+        debug!("window", "asked to show an event");
         self.close_search();
         self.drawer = None;
         // Month can fold an event into "N more" and Year draws none, so those give way to Day.
@@ -33,7 +34,7 @@ impl App {
 
     /// Opens `day` in Day view, as `--show-day` asks.
     pub(super) fn show_day(&mut self, day: NaiveDate) -> Task<Message> {
-        log("asked to show a day");
+        debug!("window", "asked to show a day");
         self.close_search();
         self.drawer = None;
         self.update(Message::OpenDay(day))
@@ -70,7 +71,7 @@ impl App {
         };
         self.focus = Some(key.clone());
         self.model.selected = Some(key);
-        log("event shown");
+        debug!("window", "event shown");
         super::scroll_later(hours * view::grid::HOUR_H)
     }
 }

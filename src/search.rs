@@ -1,6 +1,7 @@
 //! The search worker: its own thread and EDS connection, so reading years of events and comparing
 //! them never holds up the window or the reads of the view on show.
 
+use cosmic_ext_log::{debug, error};
 use std::collections::HashSet;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -58,10 +59,6 @@ pub struct Answer {
     pub failed: usize,
 }
 
-fn log(msg: &str) {
-    say!("{} search: {msg}", crate::clock());
-}
-
 /// Starts the worker; it ends when the job sender is dropped.
 pub fn start() -> (mpsc::Sender<Job>, UnboundedReceiver<Out>) {
     let (jobs, rx) = mpsc::channel::<Job>();
@@ -70,7 +67,7 @@ pub fn start() -> (mpsc::Sender<Job>, UnboundedReceiver<Out>) {
         .name("search".into())
         .spawn(move || run(rx, tx));
     if spawned.is_err() {
-        log("the worker did not start");
+        error!("worker-failed", "the worker did not start");
     }
     (jobs, answers)
 }
@@ -108,11 +105,12 @@ fn run(rx: mpsc::Receiver<Job>, tx: UnboundedSender<Out>) {
                 range::add_months(today, AHEAD_MONTHS),
             );
             entries.retain(|e| e.event.organizer.is_some() && !e.event.attendees.is_empty());
-            log(&format!(
+            debug!(
+                "search",
                 "{} events with guests read in {} ms",
                 entries.len(),
                 started.elapsed().as_millis()
-            ));
+            );
             if tx.unbounded_send(Out::Invitations(entries)).is_err() {
                 return;
             }
@@ -125,11 +123,12 @@ fn run(rx: mpsc::Receiver<Job>, tx: UnboundedSender<Out>) {
         {
             let started = Instant::now();
             (index, failed) = read(&sources, zone, today);
-            log(&format!(
+            debug!(
+                "search",
                 "{} events read in {} ms, {failed} calendars failed",
                 index.len(),
                 started.elapsed().as_millis()
-            ));
+            );
         }
         if let Some(Job::Query {
             seq,
@@ -140,12 +139,13 @@ fn run(rx: mpsc::Receiver<Job>, tx: UnboundedSender<Out>) {
         {
             let started = Instant::now();
             let found = index.find(&text, today, LIMIT, |s| !hidden.contains(s));
-            log(&format!(
+            debug!(
+                "search",
                 "{} listed, {} more, in {} us",
                 found.len(),
                 found.more,
                 started.elapsed().as_micros()
-            ));
+            );
             if tx
                 .unbounded_send(Out::Answer(Answer { seq, found, failed }))
                 .is_err()

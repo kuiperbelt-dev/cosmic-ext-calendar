@@ -382,6 +382,7 @@ account-unreachable = Can’t connect. Showing saved events.
 account-error = Could not update this account. Try again later, or sign in again.
 account-error-full = Could not update this account. Its storage is full.
 account-error-denied = Could not update this account. You don’t have permission on the server.
+account-error-gone = A calendar or task list is not on the server anymore. It was deleted, or is no longer shared with you.
 first-run-title = Connect your calendars
 first-run-body = Sign in with Online Accounts to see your calendars.
 first-run-local = Use this computer only

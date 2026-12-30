@@ -2,6 +2,7 @@
 //! last one (a delete, a move, a resize, a checked-off task or a quick add). Restoring an event fails, and says
 //! so, when someone else changed it since.
 
+use cosmic_ext_log::{debug, warning};
 use std::time::Duration;
 
 use calendar_core::model::Told;
@@ -11,7 +12,7 @@ use cosmic::app::Task;
 use eds_calendar::lost::Preview;
 use eds_calendar::{Draft, Op, Saved, Scope};
 
-use super::{App, Message, log};
+use super::{App, Message};
 use crate::editing::{
     Back, Change, Choice, HalfWritten, Pending, Restoring, Unanswered, Undoable, keep_answered,
     keep_half, let_go,
@@ -136,7 +137,7 @@ impl App {
         let suppress = suppress_for(&entry, choice);
         self.model.suppress(suppress.clone());
         let write = self.write(op);
-        log(&format!("delete {write} written"));
+        debug!("window", "delete {write} written");
         self.offer_restore(&entry, source, Change::Deleted(suppress), write, stored)
     }
 
@@ -294,7 +295,7 @@ impl App {
                     && let Some(now) = book.get(key)
                     && !same_task(&now.task, left)
                 {
-                    log("a task changed since was not undone");
+                    debug!("window", "a task changed since was not undone");
                     self.error = Some(fl!("undo-task-changed"));
                     return Task::none();
                 }
@@ -318,7 +319,7 @@ impl App {
                 self.follow_series();
             }
         }
-        log("change undone");
+        debug!("window", "change undone");
         Task::none()
     }
 
@@ -486,7 +487,7 @@ impl App {
             }
         }
         if let (Some(done), Some(saved)) = (done, lost) {
-            log(&format!("write {id} left an event to put back"));
+            warning!("half-written", "write {id} left an event to put back");
             self.error = None;
             let half = HalfWritten {
                 source: done.source,
@@ -556,7 +557,7 @@ impl App {
         let (Some(done), Some(saved)) = (done, saved) else {
             return Task::none();
         };
-        log(&format!("write {id}: changed days are missing"));
+        warning!("days-missing", "write {id}: changed days are missing");
         self.error = None;
         let days = saved.missing.iter().flat_map(|m| &m.days);
         let days: Vec<&str> = days.map(String::as_str).collect();

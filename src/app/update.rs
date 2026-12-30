@@ -1,6 +1,7 @@
 //! What each message does.
 
 use super::*;
+use cosmic_ext_log::debug;
 
 impl App {
     pub(super) fn handle(&mut self, message: Message) -> Task<Message> {
@@ -292,7 +293,7 @@ impl App {
             Message::TryAgain => self.read_again(),
             Message::Accounts(list) => {
                 if self.accounts.set(list) {
-                    log("an account works again");
+                    debug!("window", "an account works again");
                     self.read_everything();
                     self.ask_google(true);
                 }

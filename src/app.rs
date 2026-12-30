@@ -1,5 +1,6 @@
 //! The window: header, sidebar, the three views, settings, keys, and the link to EDS.
 
+use cosmic_ext_log::{debug, error, warning};
 use std::collections::HashMap;
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, mpsc};
@@ -246,8 +247,16 @@ pub struct App {
     pub month_week_h: std::cell::Cell<f32>,
 }
 
-pub(crate) fn log(msg: &str) {
-    say!("{} calendar: {msg}", crate::clock());
+/// Passes a line of `eds_calendar` to the system log.
+pub(crate) fn library_line(level: eds_calendar::Level, kind: &'static str, text: &str) {
+    use cosmic_ext_log::Level;
+    let level = match level {
+        eds_calendar::Level::Error => Level::Error,
+        eds_calendar::Level::Warning => Level::Warning,
+        eds_calendar::Level::Info => Level::Info,
+        eds_calendar::Level::Debug => Level::Debug,
+    };
+    cosmic_ext_log::line(level, kind, format_args!("{text}"));
 }
 
 /// The wall-clock time in `zone`. `CALENDAR_NOW` (`2027-03-10T09:41`) freezes it for screenshots.
@@ -399,8 +408,12 @@ impl App {
 
     /// Changes settings and saves them.
     fn change_settings(&mut self, edit: impl FnOnce(&mut Config)) {
-        if let Err(e) = self.config.change(self.config_handle.as_ref(), edit) {
-            log(&format!("settings not saved: {e}"));
+        if self
+            .config
+            .change(self.config_handle.as_ref(), edit)
+            .is_err()
+        {
+            warning!("settings-save-failed", "The settings could not be saved");
         }
     }
 
@@ -443,7 +456,7 @@ impl App {
     fn on_reply(&mut self, reply: Reply) -> Task<Message> {
         match reply {
             Reply::Sources(Ok(list)) => {
-                log(&format!("{} sources", list.len()));
+                debug!("window", "{} sources", list.len());
                 let first = !self.loaded || self.unavailable;
                 let first_list = !self.listed;
                 self.unavailable = false;
@@ -470,7 +483,7 @@ impl App {
                 return Task::batch([ask, place]);
             }
             Reply::Sources(Err(e)) => {
-                log(&format!("EDS unavailable: {e}"));
+                debug!("window", "EDS unavailable: {e}");
                 self.unavailable = true;
                 self.not_installed = e.not_installed();
                 self.loaded = true;
@@ -508,9 +521,9 @@ impl App {
                 }
                 self.model.drop_older();
                 match &result {
-                    Ok(()) => log(&format!("write {id} done")),
+                    Ok(()) => debug!("window", "write {id} done"),
                     Err(e) => {
-                        log(&format!("write {id} failed: {e}"));
+                        debug!("window", "write {id} failed: {e}");
                         self.error = Some(self.failed_text(id, e));
                     }
                 }
@@ -550,10 +563,11 @@ impl App {
     }
 
     fn log_since_start(&self, what: &str) {
-        log(&format!(
+        debug!(
+            "timing",
             "{what} after {} ms",
             self.started.elapsed().as_millis()
-        ));
+        );
     }
 
     /// Draws what was on show last time, until EDS answers.
@@ -568,7 +582,7 @@ impl App {
         self.loaded = true;
         self.had_copy = true;
         let events = self.model.entries().len();
-        log(&format!("copy: {events} events"));
+        debug!("window", "copy: {events} events");
         self.log_since_start("copy shown");
     }
 
@@ -672,7 +686,7 @@ pub(crate) fn open_url(url: &str) {
                 let _ = child.wait();
             });
         }
-        Err(_) => log("no program could open a link"),
+        Err(_) => error!("open-failed", "no program could open a link"),
     }
 }
 
@@ -757,7 +771,7 @@ impl Application for App {
         model.set_own_colors(config.colors.clone());
         model.tasks.show = config.show_tasks;
         model.tasks.show_completed = config.show_completed;
-        let sink: eds_calendar::LogSink = std::sync::Arc::new(|l| say!("{l}"));
+        let sink: eds_calendar::LogSink = std::sync::Arc::new(crate::app::library_line);
         let eds = eds_calendar::start(eds_calendar::Config {
             log: sink,
             answer_each: true,
@@ -766,7 +780,7 @@ impl Application for App {
         *REPLIES.lock().expect("replies lock") = Some(eds.replies().clone());
         eds.send(Request::Sources);
         let account_watch = health::watch(&eds_calendar::Config {
-            log: std::sync::Arc::new(|l| say!("{l}")),
+            log: std::sync::Arc::new(crate::app::library_line),
             ..eds_calendar::Config::default()
         });
         *ACCOUNTS.lock().expect("accounts lock") = Some(account_watch.reports().clone());
@@ -868,7 +882,7 @@ impl Application for App {
             month_week_h: std::cell::Cell::new(0.0),
             config,
         };
-        log("started");
+        debug!("window", "started");
         let mut app = app;
         // Without libcosmic's navigation bar its margin would still be there.
         app.core.nav_bar_set_toggled(false);

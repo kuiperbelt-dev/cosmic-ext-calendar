@@ -3,6 +3,7 @@
 //! It runs beside COSMIC's own time applet. Events come from the same EDS as the window, read for the month
 //! on show and for the next two days.
 
+use cosmic_ext_log::{debug, error};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, mpsc};
 use std::time::Duration;
@@ -19,7 +20,7 @@ use chrono::{Datelike, Duration as Span, NaiveDate, NaiveDateTime};
 use chrono_tz::Tz;
 use cosmic::app::{Core, Task};
 use cosmic::iced::core::window;
-use cosmic::iced::{Alignment, Length, Rectangle, Subscription};
+use cosmic::iced::{Alignment, Length, Limits, Rectangle, Subscription};
 use cosmic::surface::action::{app_popup, destroy_popup};
 use cosmic::widget::{self, button, column, container, icon, mouse_area, row, text};
 use cosmic::{Element, theme};
@@ -34,6 +35,12 @@ use crate::fl;
 use crate::settings::Config;
 use crate::task_io::{Done, Job, Step};
 use crate::view::style::{self, parse_hex, with_alpha};
+
+/// The popup's width, and the width of the trial window (`--window`).
+const POPUP_W: f32 = 360.0;
+const WINDOW_W: f32 = 380.0;
+/// The tallest the popup gets: it fits under a panel on a screen 720 high.
+const POPUP_H: f32 = 680.0;
 
 /// The applet's own application id; the desktop file carries the same name.
 pub const APPLET_ID: &str = "dev.kuiperbelt.Calendar.Applet";
@@ -66,9 +73,9 @@ pub fn run(args: Vec<String>) -> cosmic::iced::Result {
     if let Some(config) = cosmic_ext_new_id::xdg("XDG_CONFIG_HOME", ".config")
         && let Err(e) = cosmic_ext_new_id::rename_applet(&config, OLD_APPLET_ID, APPLET_ID)
     {
-        say!(
-            "{} the panel still names the applet's old ID: {:?}",
-            crate::clock(),
+        cosmic_ext_log::warning!(
+            "panel-not-renamed",
+            "The panel still names the applet's old ID: {:?}",
             e.kind()
         );
     }
@@ -174,13 +181,9 @@ fn until_next_minute(now: chrono::DateTime<chrono::Utc>) -> Duration {
     Duration::from_secs(60) - into + MINUTE_MARGIN
 }
 
-fn log(msg: &str) {
-    say!("{} applet: {msg}", crate::clock());
-}
-
 fn report_extras(saved: std::io::Result<()>) {
     if saved.is_err() {
-        log("the local task fields could not be saved");
+        error!("save-failed", "the local task fields could not be saved");
     }
 }
 
@@ -199,7 +202,7 @@ fn spawn(program: &std::path::Path, args: &[&str]) -> bool {
             true
         }
         Err(_) => {
-            log("a program could not be started");
+            error!("start-failed", "a program could not be started");
             false
         }
     }
@@ -269,7 +272,7 @@ impl Applet {
         let Some(t) = toggled else {
             return Task::none();
         };
-        log("task changed");
+        debug!("applet", "task changed");
         if let Some(step) = t.step {
             self.write_task(step);
         } else {
@@ -305,7 +308,7 @@ impl Applet {
         };
         if self.task_jobs.send(job).is_err() {
             self.tasks.wrote(self.writes);
-            log("the task worker is gone");
+            debug!("applet", "the task worker is gone");
         }
     }
 
@@ -321,11 +324,11 @@ impl Applet {
         if let Some(now) = book.get(&key)
             && !same_task(&now.task, &left)
         {
-            log("a task changed since was not undone");
+            debug!("applet", "a task changed since was not undone");
             self.notice = Some(fl!("undo-task-changed"));
             return;
         }
-        log("check-off undone");
+        debug!("applet", "check-off undone");
         let mut step = None;
         report_extras(crate::reminders::change_extras(|x| {
             step = crate::task_ops::take_back(book, x, source, &left, *checked.before, zone);
@@ -383,7 +386,7 @@ impl Applet {
     fn on_reply(&mut self, reply: Reply) {
         match reply {
             Reply::Sources(Ok(list)) => {
-                log(&format!("{} sources", list.len()));
+                debug!("applet", "{} sources", list.len());
                 let mut list = list;
                 calendar_core::colors::apply(&mut list, &self.colors);
                 let watch: Vec<_> = list.iter().filter(|s| s.enabled).cloned().collect();
@@ -396,7 +399,7 @@ impl Applet {
                 self.read(Fill::Both);
                 self.read_tasks();
             }
-            Reply::Sources(Err(e)) => log(&format!("EDS unavailable: {e}")),
+            Reply::Sources(Err(e)) => debug!("applet", "EDS unavailable: {e}"),
             Reply::Changed(uid) => {
                 let task_list = self
                     .sources
@@ -421,7 +424,7 @@ impl Applet {
                         .unwrap_or_default()
                 });
                 report_extras(crate::reminders::follow(&mut self.tasks));
-                log("tasks shown");
+                debug!("applet", "tasks shown");
             }
             Reply::Events(r) => self.take_events(r),
         }
@@ -448,14 +451,18 @@ impl Applet {
                 }
                 self.month.set(uid, entries);
                 if !std::mem::replace(&mut self.answered, true) {
-                    log("first calendar shown");
+                    debug!("applet", "first calendar shown");
                 }
             }
             if all && let Some((_, fill)) = self.pending.take() {
-                log(match fill {
-                    Fill::Both => "agenda shown",
-                    Fill::Month => "month shown",
-                });
+                debug!(
+                    "applet",
+                    "{}",
+                    match fill {
+                        Fill::Both => "agenda shown",
+                        Fill::Month => "month shown",
+                    }
+                );
             }
         }
     }
@@ -476,7 +483,7 @@ impl Applet {
             self.month.set(c.uid.clone(), entries.clone());
             self.agenda.set(c.uid, entries);
         }
-        log(&format!("copy shown: {count} events"));
+        debug!("applet", "copy shown: {count} events");
     }
 
     fn tick(&mut self) {
@@ -571,11 +578,16 @@ impl Applet {
                                 width: bounds.width as i32,
                                 height: bounds.height as i32,
                             };
+                            settings.positioner.size_limits = popup_limits();
                             settings
                         },
                         Some(Box::new(|state: &Applet| {
-                            Element::from(state.core.applet.popup_container(state.popup_content()))
-                                .map(cosmic::Action::App)
+                            let popup = state
+                                .core
+                                .applet
+                                .popup_container(state.popup_content())
+                                .limits(popup_limits());
+                            Element::from(popup).map(cosmic::Action::App)
                         })),
                     ))
                 }
@@ -585,26 +597,45 @@ impl Applet {
 
     // The popup.
 
+    /// The header, the month and the footer are always in view; what stands between the month and the footer
+    /// scrolls when the popup would be taller than `POPUP_H`.
     fn popup_content(&self) -> Element<'_, Message> {
         let sp = theme::spacing();
-        let mut col = column::with_capacity(8)
-            .spacing(sp.space_s)
-            .padding(sp.space_m)
-            .push(self.header());
+        // The fixed parts have a width of their own and the list fills it: the column then lays the list
+        // out last, in the height the others leave.
+        let (gap, pad) = popup_spacing();
+        let width = if self.window { WINDOW_W } else { POPUP_W } - 2.0 * f32::from(pad);
+        let fixed = |e| container(e).width(Length::Fixed(width));
+        let mut col = column::with_capacity(7)
+            .spacing(gap)
+            .padding(pad)
+            .push(fixed(self.header()));
         for notice in self
             .accounts
             .signed_out(affected(&self.sources, &self.tasks))
         {
-            col = col.push(self.signed_out_line(&notice.uid, &notice.name));
+            col = col.push(fixed(self.signed_out_line(&notice.uid, &notice.name)));
         }
-        col = col.push(self.month_grid());
+        col = col.push(fixed(self.month_grid()));
+        let mut list = column::with_capacity(3)
+            .spacing(gap)
+            // Room for the scrollbar beside the text at the right edge.
+            .padding([0, sp.space_xs, 0, 0])
+            .width(Length::Fixed(width));
         if let Some(e) = self.next_event() {
-            col = col.push(self.next_card(e));
+            list = list.push(self.next_card(e));
         }
-        col = col.push(self.day_section(fl!("today"), self.today()));
-        col = col.push(self.day_section(fl!("tomorrow"), self.today() + Span::days(1)));
-        col = col.push(style::hline()).push(self.footer());
-        col.width(Length::Fill).into()
+        list = list.push(self.day_section(fl!("today"), self.today()));
+        list = list.push(self.day_section(fl!("tomorrow"), self.today() + Span::days(1)));
+        col = col.push(widget::scrollable(list).width(Length::Fill));
+        col = col.push(fixed(
+            column::with_capacity(2)
+                .spacing(gap)
+                .push(style::hline())
+                .push(self.footer())
+                .into(),
+        ));
+        col.width(Length::Shrink).into()
     }
 
     fn header(&self) -> Element<'_, Message> {
@@ -765,9 +796,7 @@ impl Applet {
         let mut col = column::with_capacity(list.len() + tasks.len() + 2).spacing(sp.space_xxxs);
         // Right after a check-off, Undo takes the place of today's count, so the popup keeps its height.
         let right: Element<'_, Message> = if self.checked.is_some() && day == self.today() {
-            button::custom(text::caption(fl!("applet-undo-check")))
-                .padding(0)
-                .class(theme::Button::Link)
+            button::standard(fl!("applet-undo-check"))
                 .on_press(Message::UndoCheck)
                 .into()
         } else {
@@ -780,11 +809,15 @@ impl Applet {
             })
             .into()
         };
-        col = col.push(
-            row::with_capacity(2)
-                .push(text::caption_heading(title).width(Length::Fill))
-                .push(right),
-        );
+        let mut head = row::with_capacity(2)
+            .align_y(Alignment::Center)
+            .push(text::caption_heading(title).width(Length::Fill))
+            .push(right);
+        // Today's row is as high as Undo, so it does not move the list when it comes.
+        if day == self.today() {
+            head = head.height(Length::Fixed(sp.space_l.into()));
+        }
+        col = col.push(head);
         if let Some(notice) = self.notice.as_ref().filter(|_| day == self.today()) {
             col = col.push(text::caption(notice.clone()));
         }
@@ -910,22 +943,48 @@ impl Applet {
 
     fn footer(&self) -> Element<'_, Message> {
         let sp = theme::spacing();
+        let mut open = button::standard(fl!("applet-open"))
+            .on_press(Message::OpenCalendar)
+            .width(Length::Fill);
+        let mut date_time = button::standard(fl!("applet-date-time"))
+            .on_press(Message::OpenSettings)
+            .width(Length::Fill);
+        // The roomy density's buttons fit beside each other only without their icons.
+        if !roomy() {
+            open = open.leading_icon(icon::from_name("x-office-calendar-symbolic").size(16));
+            date_time = date_time
+                .leading_icon(icon::from_name("preferences-system-time-symbolic").size(16));
+        }
         row::with_capacity(2)
-            .spacing(sp.space_xs)
-            .push(
-                button::standard(fl!("applet-open"))
-                    .leading_icon(icon::from_name("x-office-calendar-symbolic").size(16))
-                    .on_press(Message::OpenCalendar)
-                    .width(Length::Fill),
-            )
-            .push(
-                button::standard(fl!("applet-date-time"))
-                    .leading_icon(icon::from_name("preferences-system-time-symbolic").size(16))
-                    .on_press(Message::OpenSettings)
-                    .width(Length::Fill),
-            )
+            .spacing(if roomy() { sp.space_xxs } else { sp.space_xs })
+            .push(open)
+            .push(date_time)
             .into()
     }
+}
+
+/// Whether the density is the one with more room than standard.
+fn roomy() -> bool {
+    theme::spacing().space_l > 32
+}
+
+/// The gap between the popup's parts and the space around them: tighter for the roomy density, where the
+/// theme's larger ones would leave the list no height.
+fn popup_spacing() -> (u16, u16) {
+    let sp = theme::spacing();
+    if roomy() {
+        (sp.space_xs, sp.space_s)
+    } else {
+        (sp.space_s, sp.space_m)
+    }
+}
+
+fn popup_limits() -> Limits {
+    Limits::NONE
+        .min_height(1.0)
+        .min_width(POPUP_W)
+        .max_width(POPUP_W)
+        .max_height(POPUP_H)
 }
 
 fn title_of(e: &Entry) -> String {
@@ -994,7 +1053,7 @@ impl cosmic::Application for Applet {
         let zone = eds_calendar::local_zone();
         let frozen = frozen_clock();
         let now = now_in(zone, frozen);
-        let sink: eds_calendar::LogSink = std::sync::Arc::new(|l| say!("{l}"));
+        let sink: eds_calendar::LogSink = std::sync::Arc::new(crate::app::library_line);
         let eds = eds_calendar::start(eds_calendar::Config {
             log: sink,
             answer_each: true,
@@ -1003,7 +1062,7 @@ impl cosmic::Application for Applet {
         *REPLIES.lock().expect("replies lock") = Some(eds.replies().clone());
         eds.send(Request::Sources);
         let account_watch = health::watch(&eds_calendar::Config {
-            log: std::sync::Arc::new(|l| say!("{l}")),
+            log: std::sync::Arc::new(crate::app::library_line),
             ..eds_calendar::Config::default()
         });
         *ACCOUNTS.lock().expect("accounts lock") = Some(account_watch.reports().clone());
@@ -1012,7 +1071,7 @@ impl cosmic::Application for Applet {
         let mut tasks = TaskBook::default();
         tasks.show = config.show_tasks;
         tasks.show_completed = config.show_completed;
-        log("started");
+        debug!("applet", "started");
         let applet = Applet {
             core,
             window: flags.window,
@@ -1101,14 +1160,14 @@ impl cosmic::Application for Applet {
             Message::Eds(r) => self.on_reply(r),
             Message::Accounts(list) => {
                 if self.accounts.set(list) {
-                    log("an account works again");
+                    debug!("applet", "an account works again");
                     self.eds.send(Request::Sources);
                 }
             }
             Message::OpenAccounts => {
                 if eds_calendar::open_online_accounts().is_err() {
                     // The window says which package is missing.
-                    log("Online Accounts could not be started");
+                    error!("open-failed", "Online Accounts could not be started");
                     spawn_sibling("cosmic-ext-calendar");
                 }
             }
@@ -1141,7 +1200,7 @@ impl cosmic::Application for Applet {
                 }
             }
             Message::OpenCalendar => {
-                log("opening Calendar");
+                debug!("applet", "opening Calendar");
                 spawn_sibling("cosmic-ext-calendar");
             }
             Message::OpenEvent(show) => {
@@ -1191,6 +1250,7 @@ impl cosmic::Application for Applet {
     fn view(&self) -> Element<'_, Message> {
         if self.window {
             return container(self.popup_content())
+                .max_height(POPUP_H)
                 .class(theme::Container::Background)
                 .into();
         }

@@ -384,7 +384,7 @@ fn group_header<'a>(
     }
     let mut col = column::with_capacity(2).spacing(sp.space_xxxs).push(title);
     if link {
-        col = col.push(button::link(fl!("sign-in")).on_press(Message::OpenAccounts));
+        col = col.push(button::standard(fl!("sign-in")).on_press(Message::OpenAccounts));
     }
     container(col)
         .padding([sp.space_xxs, sp.space_s, 0, sp.space_s])

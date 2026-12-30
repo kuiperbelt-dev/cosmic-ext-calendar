@@ -1,6 +1,7 @@
 //! The writes the EDS worker has no request for: tasks, and events whose UID the caller sets so they can
 //! be taken back. Its own thread and connection; jobs run in the order sent.
 
+use cosmic_ext_log::{debug, error};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
@@ -135,10 +136,6 @@ pub struct Done {
 /// The UIDs that servers gave the tasks created here in place of the ones they were sent.
 type Given = HashMap<String, String>;
 
-fn log(msg: &str) {
-    say!("{} tasks: {msg}", crate::clock());
-}
-
 /// Starts the worker; it ends when the job sender is dropped.
 pub fn start() -> (mpsc::Sender<Job>, UnboundedReceiver<Done>) {
     let (jobs, rx) = mpsc::channel::<Job>();
@@ -147,7 +144,7 @@ pub fn start() -> (mpsc::Sender<Job>, UnboundedReceiver<Done>) {
         .name("task-io".into())
         .spawn(move || run(rx, tx));
     if spawned.is_err() {
-        log("the worker did not start");
+        error!("worker-failed", "the worker did not start");
     }
     (jobs, done)
 }
@@ -164,8 +161,11 @@ fn run(rx: mpsc::Receiver<Job>, tx: UnboundedSender<Done>) {
             None => Err(Error("no-bus".into())),
         };
         match &result {
-            Ok(()) => log(&format!("write {} ok", job.id)),
-            Err(e) => log(&format!("write {} failed: {e}", job.id)),
+            Ok(()) => debug!("written", "write {} ok", job.id),
+            Err(e) => error!(
+                "write-failed",
+                "A task change was not saved (write {}): {e}", job.id
+            ),
         }
         let done = Done {
             id: job.id,
@@ -259,7 +259,10 @@ fn delete_tasks(
             match restore_tasks(client, source, kept, removed, given) {
                 // They are back; an Undo already on its way has nothing to add.
                 Ok(()) => lock(removed).clear(),
-                Err(_) => log("tasks removed before the one that stayed could not be put back"),
+                Err(_) => error!(
+                    "restore-failed",
+                    "tasks removed before the one that stayed could not be put back"
+                ),
             }
             return Err(e);
         }
@@ -274,7 +277,7 @@ fn delete_tasks(
     }
     let forgot = crate::reminders::change_extras(|x| tasks.iter().for_each(|t| x.forget(&t.uid)));
     if forgot.is_err() {
-        log("the local task fields could not be saved");
+        error!("save-failed", "the local task fields could not be saved");
     }
     Ok(())
 }
@@ -292,7 +295,10 @@ fn restore_tasks(
         removed.iter().for_each(|gone| x.restore(&gone.uid, kept))
     });
     if saved.is_err() {
-        log("the local task fields could not be put back");
+        error!(
+            "restore-failed",
+            "the local task fields could not be put back"
+        );
     }
     for Gone {
         uid: old,
@@ -305,7 +311,10 @@ fn restore_tasks(
         let new = client.create_task(source, &text)?;
         if new != sent {
             if crate::reminders::change_extras(|x| x.rename(old, &new)).is_err() {
-                log("the local task fields could not be moved to the new task");
+                error!(
+                    "save-failed",
+                    "the local task fields could not be moved to the new task"
+                );
             }
             given.insert(old.clone(), new.clone());
         }
@@ -319,7 +328,10 @@ fn restore_tasks(
 fn put_kept_back(change: &Change) {
     let saved = crate::reminders::change_extras(|x| change.restore_kept(x));
     if saved.is_err() {
-        log("the local task fields could not be put back");
+        error!(
+            "restore-failed",
+            "the local task fields could not be put back"
+        );
     }
 }
 

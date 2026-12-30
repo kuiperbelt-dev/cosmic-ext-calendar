@@ -16,12 +16,22 @@ use crate::fl;
 
 const CARD_W: f32 = 360.0;
 const CARD_MAX_H: f32 = 520.0;
-/// What the answer buttons with their note, and the Edit and Delete row, take of the card's height.
-const ANSWERS_H: f32 = 72.0;
-const ACTIONS_H: f32 = 48.0;
 /// The invitees listed before the rest are counted.
 const SHOWN_PEOPLE: usize = 5;
 const DOT: f32 = 12.0;
+
+/// What the answer buttons with their rule and note take of the card's height.
+fn answers_h() -> f32 {
+    let sp = theme::spacing();
+    // 24 for the line of the note and the rule.
+    f32::from(sp.space_l + 2 * sp.space_xxs) + 24.0
+}
+
+/// What the Edit and Delete row takes of the card's height.
+fn actions_h() -> f32 {
+    let sp = theme::spacing();
+    f32::from(sp.space_l + 2 * sp.space_xs)
+}
 
 pub fn title_of(e: &Entry) -> String {
     if e.event.summary.trim().is_empty() {
@@ -300,7 +310,7 @@ fn card<'a>(app: &'a App, e: &Entry) -> Element<'a, Message> {
     let mine = app.model.my_answer(e).filter(|_| writable);
     // The details scroll in what the buttons below them leave of the card.
     let footer =
-        if mine.is_some() { ANSWERS_H } else { 0.0 } + if writable { ACTIONS_H } else { 0.0 };
+        if mine.is_some() { answers_h() } else { 0.0 } + if writable { actions_h() } else { 0.0 };
     let body = container(widget::scrollable(col)).max_height(CARD_MAX_H - footer);
     let mut card = column::with_capacity(3).push(body);
     if let Some(mine) = mine {

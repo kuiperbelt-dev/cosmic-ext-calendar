@@ -4,6 +4,7 @@
 //! GNOME Online Accounts for each question. It is held in memory for that question, travels in the request's header, and
 //! is never written, logged or put into an address. What Google answers is kept in the cache folder, without titles.
 
+use cosmic_ext_log::{debug, error, warning};
 use std::collections::HashMap;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -47,10 +48,6 @@ pub struct Answer {
 /// Has no `Debug`, so that it cannot get into a log line.
 struct Token(String);
 
-fn log(msg: &str) {
-    say!("{} google: {msg}", crate::clock());
-}
-
 /// What an earlier run was told; nothing when the file is missing or cannot be read.
 pub fn load() -> Kept {
     let text = cache::dir(crate::APP_ID).and_then(|d| std::fs::read(d.join(FILE)).ok());
@@ -70,7 +67,11 @@ fn save(kept: &Kept) {
     };
     match saved {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            log(&format!("not kept: {}", e.kind()));
+            warning!(
+                "google-not-kept",
+                "What Google told was not kept: {}",
+                e.kind()
+            );
         }
         _ => {}
     }
@@ -84,7 +85,7 @@ pub fn start() -> (mpsc::Sender<Job>, UnboundedReceiver<Vec<Answer>>) {
         .name("google".into())
         .spawn(move || run(rx, tx));
     if spawned.is_err() {
-        log("the thread did not start");
+        error!("worker-failed", "the thread did not start");
     }
     (jobs, answers)
 }
@@ -97,7 +98,7 @@ fn run(rx: mpsc::Receiver<Job>, tx: UnboundedSender<Vec<Answer>>) {
                 let answers = answer(&lists);
                 let read = answers.iter().filter_map(|a| a.tasks.as_ref().ok());
                 let (count, tasks) = read.fold((0, 0), |(n, t), l| (n + 1, t + l.len()));
-                log(&format!("{count} of {} lists, {tasks} tasks", lists.len()));
+                debug!("google", "{count} of {} lists, {tasks} tasks", lists.len());
                 if tx.unbounded_send(answers).is_err() {
                     return;
                 }
@@ -190,12 +191,12 @@ fn get(address: &str, token: &Token) -> Result<String, Outcome> {
     }
     let (status, body) = request(address, token).map_err(|e| {
         // The number alone: an error's text can hold the address, and with it the list's id.
-        log(&format!("no answer, curl {}", e.code()));
+        debug!("google", "no answer, curl {}", e.code());
         Outcome::Silent
     })?;
     match status {
         200 => return String::from_utf8(body).map_err(|_| Outcome::Silent),
-        _ => log(&format!("status {status}")),
+        _ => debug!("google", "status {status}"),
     }
     Err(match status {
         400..=499 => Outcome::Refused,
@@ -233,7 +234,7 @@ type Objects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedVal
 fn token(bus: &Connection, account: &str) -> Result<Token, Outcome> {
     let silent = |what: &'static str| {
         move |_: zbus::Error| {
-            log(what);
+            debug!("google", "{}", what);
             Outcome::Silent
         }
     };
@@ -262,13 +263,13 @@ fn token(bus: &Connection, account: &str) -> Result<Token, Outcome> {
         usable.then_some(path)
     });
     let Some(path) = path else {
-        log("the account is not signed in");
+        debug!("google", "the account is not signed in");
         return Err(Outcome::Refused);
     };
     let reply = bus
         .call_method(Some(GOA), path, Some(GOA_OAUTH2), "GetAccessToken", &())
         .map_err(|e| {
-            log("no token");
+            debug!("google", "no token");
             match e {
                 zbus::Error::MethodError(name, ..) if name.ends_with(".NotAuthorized") => {
                     Outcome::Refused

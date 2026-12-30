@@ -5,10 +5,10 @@ use chrono::NaiveDate;
 use cosmic::Application;
 use cosmic::app::Task;
 use cosmic::iced::widget::scrollable::AbsoluteOffset;
+use cosmic_ext_log::debug;
 
 use super::{
-    App, Drawer, HourF32, MenuAction, Message, OPEN_HOUR, Surroundings, log, scroll_later,
-    view_model,
+    App, Drawer, HourF32, MenuAction, Message, OPEN_HOUR, Surroundings, scroll_later, view_model,
 };
 use crate::editing::{Back, Change};
 use crate::settings::Config;
@@ -227,7 +227,7 @@ impl App {
                     return self.update(Message::OpenDay(self.model.anchor));
                 }
                 if !self.blocked() && self.model.selected.is_none() && self.focus.is_some() {
-                    log("event opened from the keyboard");
+                    debug!("window", "event opened from the keyboard");
                     self.model.selected = self.focus.clone();
                 }
                 Task::none()

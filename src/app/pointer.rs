@@ -4,8 +4,9 @@ use calendar_core::edit::{self, Form};
 use calendar_core::{Entry, EventKey, ViewKind};
 use chrono::{Duration, NaiveDate, NaiveDateTime, NaiveTime};
 use cosmic::iced::Point;
+use cosmic_ext_log::debug;
 
-use super::{App, Message, log};
+use super::{App, Message};
 use crate::editing::{Action, Change, Choice, Creating, DayGrid, Drag, DragKind, Pending};
 use crate::view;
 use cosmic::app::Task;
@@ -134,7 +135,7 @@ impl App {
                 });
             }
             None => {
-                log("event selected");
+                debug!("window", "event selected");
                 self.focus = Some(key.clone());
                 self.model.selected = Some(key);
             }
@@ -177,7 +178,7 @@ impl App {
             return Task::none();
         };
         if !active {
-            log("event selected");
+            debug!("window", "event selected");
             self.focus = Some(key.clone());
             self.model.selected = Some(key);
             return Task::none();
@@ -186,8 +187,8 @@ impl App {
             return Task::none();
         };
         match kind {
-            DragKind::Resize => log(&format!("event resized by {minutes} minutes")),
-            _ => log(&format!("event moved by {days} days {minutes} minutes")),
+            DragKind::Resize => debug!("window", "event resized by {minutes} minutes"),
+            _ => debug!("window", "event moved by {days} days {minutes} minutes"),
         }
         let Ok(mut draft) = Form::from_entry(&entry, self.clock24).draft(self.zone()) else {
             return Task::none();
@@ -261,7 +262,7 @@ impl App {
             return Task::none();
         };
         let at = |q: u32| day.and_time(NaiveTime::MIN) + Duration::minutes(15 * i64::from(q));
-        log(&format!("event created from a slot, {} quarters", b - a));
+        debug!("window", "event created from a slot, {} quarters", b - a);
         let mut form = Form::new_span(at(a), at(b), cal, self.clock24);
         form.offer_alert(self.new_alert());
         self.open_editor(form, None)
@@ -285,7 +286,7 @@ impl App {
         };
         let mut form = Form::new_at(self.start_on(day), cal, self.clock24);
         form.offer_alert(self.new_alert());
-        log("event started on a day of the month");
+        debug!("window", "event started on a day of the month");
         self.open_editor(form, None)
     }
 
@@ -305,7 +306,7 @@ impl App {
         form.set_all_day(true);
         form.end_date = form.start_date.clone();
         form.offer_alert(self.new_alert());
-        log("all-day event started from the all-day row");
+        debug!("window", "all-day event started from the all-day row");
         self.open_editor(form, None)
     }
 }

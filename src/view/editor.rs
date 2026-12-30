@@ -32,9 +32,18 @@ const DAY_CELL: f32 = 32.0;
 /// so that its buttons stay where they are when rows appear.
 const FIELDS_H: f32 = 660.0;
 /// What the editor's dialog takes of the window's height around the fields: title, buttons and margins.
-const AROUND_FIELDS: f32 = 190.0;
+fn around_fields() -> f32 {
+    let sp = theme::spacing();
+    // The dialog's padding, the buttons and the gap over them, the gap under the title; 62 for the title's
+    // line and the margins.
+    f32::from(2 * sp.space_m + 2 * sp.space_l + sp.space_s) + 62.0
+}
+
 /// The date button's padding, icon and the gap before it.
-const DATE_EXTRA: f32 = 56.0;
+fn date_extra() -> f32 {
+    let sp = theme::spacing();
+    f32::from(2 * sp.space_s + 16 + sp.space_xxs)
+}
 
 pub fn dialog(app: &App) -> Option<Element<'_, Message>> {
     if let Some(p) = &app.pending {
@@ -144,7 +153,7 @@ fn editor<'a>(app: &'a App, ed: &'a Editor) -> Element<'a, Message> {
             fl!("editor-new-title")
         })
         .control(container(fields).height(Length::Fixed(
-            (app.window.1 - AROUND_FIELDS).clamp(120.0, FIELDS_H),
+            (app.window.1 - around_fields()).clamp(120.0, FIELDS_H),
         )))
         .primary_action(save)
         .secondary_action(button::standard(fl!("cancel")).on_press(Message::CancelEdit));
@@ -405,7 +414,7 @@ pub fn date_width() -> f32 {
         .collect();
     let months = (1..=12).map(names::month_short).collect();
     let words = date_words(longest(weekdays), longest(months), 28, 2028);
-    (wide(&words) + DATE_EXTRA).ceil()
+    (wide(&words) + date_extra()).ceil()
 }
 
 fn when_row<'a>(

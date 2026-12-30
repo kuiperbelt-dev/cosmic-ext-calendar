@@ -1,5 +1,6 @@
 //! What the window does while searching.
 
+use cosmic_ext_log::debug;
 use std::collections::HashSet;
 
 use calendar_core::{Entry, EventKey, ViewKind};
@@ -7,7 +8,7 @@ use chrono::{NaiveDate, Timelike};
 use cosmic::app::Task;
 use cosmic::widget;
 
-use super::{App, Message, log};
+use super::{App, Message};
 use crate::search::{Answer, Job};
 use crate::view;
 
@@ -46,7 +47,7 @@ impl App {
                 input: input.clone(),
             });
             self.load_search();
-            log("search opened");
+            debug!("window", "search opened");
         }
         widget::text_input::focus(input)
     }

@@ -50,19 +50,19 @@ for theme in ${THEMES:-dark}; do
     check "the next month is read" wait_for "$WORK/app.log" "month shown" 10
     [ -z "$SHOTS" ] || shot "$SHOTS/applet-next-month-$theme.png"
     click 288 95 
-    click 100 661  # Open Calendar
+    click 100 687  # Open Calendar
     check "Open Calendar starts the window" window_started
     # The window the applet started, by its process id.
     for p in $(pgrep -P "$APP_PID" -f cosmic-ext-calendar); do kill "$p" 2> /dev/null || true; done
     # The circle of the overdue task in the Today list.
-    click 129 533
+    click 131 549
     check "a circle in the Today list checks the task off" chores "dishes|Do the dishes|COMPLETED"
     [ -z "$SHOTS" ] || shot "$SHOTS/applet-checked-$theme.png"
     click ${APPLET_UNDO:-305 450}  # Undo check-off, at the head of Today
     check "Undo opens the task again" chores "dishes|Do the dishes|NEEDS-ACTION"
     # Another program renames the task right before each click; the applet may not have heard of it.
     example rename Chores "Do the dishes" "Do all the dishes"
-    click 129 533
+    click 131 549
     check "a check-off keeps the title another program just gave the task" chores "dishes|Do all the dishes|COMPLETED"
     example rename Chores "Do all the dishes" "Do them all"
     click ${APPLET_UNDO:-305 450}

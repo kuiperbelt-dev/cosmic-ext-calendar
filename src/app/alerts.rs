@@ -1,12 +1,13 @@
 //! The shared alert service: starting it, the choice of who alerts, and whether Evolution's notifier runs.
 
+use cosmic_ext_log::{debug, error, warning};
 use std::path::PathBuf;
 use std::time::Duration;
 
 use cosmic::app::Task;
 use eds_calendar::alerts::{self, Alerter, Chosen, Files, Service, Status};
 
-use super::{App, Message, log};
+use super::{App, Message};
 use crate::fl;
 
 /// How long Evolution's notifier may take to appear on the bus.
@@ -84,7 +85,7 @@ fn take_back(error: &mut Option<String>, said: Option<String>) {
 
 impl App {
     pub(super) fn alerts_started(&mut self, service: Service) -> Task<Message> {
-        log(&format!("alert service: {service:?}"));
+        debug!("window", "alert service: {service:?}");
         self.alerts.service = Some(service);
         self.check_alerts()
     }
@@ -102,7 +103,7 @@ impl App {
     /// Says that alerts are not shown, when something `has_alert` and is being saved.
     pub(super) fn say_unheard(&mut self, has_alert: bool) {
         if unheard(self.alerts.service, self.alerts.alerter, has_alert) {
-            log("an alert was saved that nothing shows");
+            warning!("alert-unheard", "an alert was saved that nothing shows");
             self.alerts.missing_line = true;
         }
     }
@@ -139,7 +140,7 @@ impl App {
         let status = alerts::status(files, running);
         self.alerts.alerter = files.alerter();
         if self.alerts.status != Some(status) {
-            log(&format!("alerts: {status:?}"));
+            debug!("window", "alerts: {status:?}");
         }
         self.alerts.status = Some(status);
         if status == Status::EvolutionOff && !self.alerts.told_off {
@@ -189,11 +190,11 @@ impl App {
         }
         match chosen {
             Err(e) => {
-                log(&format!("alert choice not saved: {e:?}"));
+                error!("save-failed", "The choice of alerts was not saved: {e:?}");
                 self.say_alerts(fl!("write-failed"));
             }
             Ok(Chosen::NotStarted { kept }) => {
-                log("Evolution's notifier did not start");
+                error!("notifier-failed", "Evolution's notifier did not start");
                 match kept {
                     Alerter::Cosmic => self.alerts.note = Some(fl!("alerts-not-started")),
                     Alerter::Evolution => {

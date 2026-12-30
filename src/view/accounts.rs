@@ -68,6 +68,7 @@ pub fn mark<'a>(state: &State) -> Element<'a, Message> {
         State::Error(message) => match eds_calendar::trouble(message) {
             Trouble::Full => fl!("account-error-full"),
             Trouble::Denied => fl!("account-error-denied"),
+            Trouble::Gone => fl!("account-error-gone"),
             Trouble::Other => fl!("account-error"),
         },
         State::Fine => String::new(),

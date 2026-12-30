@@ -2,8 +2,6 @@
 
 #![cfg_attr(not(test), warn(clippy::print_stderr, clippy::print_stdout))]
 
-#[macro_use]
-mod say;
 pub mod app;
 pub mod applet;
 mod cache;
@@ -45,33 +43,14 @@ pub fn date_order() -> reminders_core::quick::DateOrder {
     reminders_core::quick::DateOrder::of_format(&format)
 }
 
-/// UTC time of day with milliseconds, for log lines.
-pub use eds_calendar::clock;
-
-/// The log line for a panic: time, file and line. The message is left out because it can quote event text.
-pub fn panic_line(location: Option<(&str, u32)>) -> String {
-    match location {
-        Some((file, line)) => format!("{} panic at {file}:{line}", clock()),
-        None => format!("{} panic at an unknown place", clock()),
-    }
-}
-
 /// Takes along the settings of the earlier ID. Both programs call it first, before anything reads them.
 pub fn take_over() {
     use cosmic_ext_new_id::{Carried, carry, home_folders};
     if let Carried::Failed(e) = carry(&home_folders(OLD_APP_ID, APP_ID)) {
-        say!(
-            "{} the settings of the earlier version were not taken over: {:?}",
-            clock(),
+        cosmic_ext_log::warning!(
+            "settings-not-carried",
+            "The settings of the earlier version were not taken over: {:?}",
             e.kind()
         );
     }
-}
-
-/// Replaces the default panic output, which prints the message.
-pub fn install_panic_hook() {
-    std::panic::set_hook(Box::new(|info| {
-        let at = info.location().map(|l| (l.file(), l.line()));
-        say!("{}", panic_line(at));
-    }));
 }

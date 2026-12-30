@@ -3,10 +3,11 @@
 use calendar_core::tasks::TaskKey;
 use chrono::NaiveDate;
 use cosmic::app::Task as AppTask;
+use cosmic_ext_log::{debug, error};
 use eds_calendar::{Kind, Request, Source, TaskRead};
 use reminders_core::is_entry;
 
-use super::{App, Message, log};
+use super::{App, Message};
 use crate::editing::{Back, Change};
 use crate::fl;
 use crate::task_io::{Done, Job, Removed, Step};
@@ -48,7 +49,7 @@ impl App {
     ) {
         for (_, read) in &reads {
             if let Err(e) = read {
-                log(&format!("a task list could not be read: {e}"));
+                debug!("window", "a task list could not be read: {e}");
             }
         }
         let backends: Vec<(String, String)> = self
@@ -125,11 +126,11 @@ impl App {
             self.report_extras(saved);
             return AppTask::none();
         };
-        log(if t.completed {
-            "task checked"
-        } else {
-            "task unchecked"
-        });
+        debug!(
+            "window",
+            "task {}",
+            if t.completed { "checked" } else { "unchecked" }
+        );
         // With nothing to write there is no job to hear of; no write is ever given this number.
         let job = match t.step {
             Some(step) => self.send_steps(vec![step]),
@@ -191,7 +192,7 @@ impl App {
                 uid: task.uid.clone(),
             });
         }
-        log("task deleted");
+        debug!("window", "task deleted");
         let back = if is_entry(&key.uid) {
             let saved = crate::reminders::change_extras(|x| x.forget(&key.uid));
             self.report_extras(saved);
@@ -242,7 +243,7 @@ impl App {
         let Some(step) = step else {
             return;
         };
-        log("task repeat set");
+        debug!("window", "task repeat set");
         // A bar over an older task change would put back what was just changed again.
         if matches!(&self.undo, Some(u) if matches!(u.back, Back::Steps { .. }) && !matches!(u.change, Change::TaskDeleted))
         {
@@ -273,7 +274,7 @@ impl App {
     /// Says so when the local task fields could not be saved.
     pub(super) fn report_extras(&mut self, saved: std::io::Result<()>) {
         if saved.is_err() {
-            log("the local task fields could not be saved");
+            error!("save-failed", "the local task fields could not be saved");
             self.error = Some(fl!("write-failed"));
         }
     }

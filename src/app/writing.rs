@@ -8,11 +8,12 @@ use cosmic::Application;
 use cosmic::app::Task;
 use cosmic::widget;
 use cosmic::widget::text_editor;
+use cosmic_ext_log::debug;
 use eds_calendar::lost::Preview;
 use eds_calendar::{Draft, Op, Request, Scope};
 
 use super::delete::scope_of;
-use super::{App, HourF32, Message, log};
+use super::{App, HourF32, Message};
 use crate::editing::{
     Action, Change, Choice, DateField, Editor, Pending, Picker, Unanswered, changes_rule, guests_of,
 };
@@ -261,7 +262,7 @@ impl App {
             None => self.model.writable_calendars().map(named).collect(),
         };
         self.calendar_names = calendars.iter().map(|(_, n)| n.clone()).collect();
-        log("editor opened");
+        debug!("window", "editor opened");
         let title_id = widget::Id::new("calendar-editor-title");
         let invited: Vec<String> = entry.as_ref().map_or_else(Vec::new, |e| {
             let me = self.model.my_address(&e.key.source).unwrap_or_default();
@@ -458,7 +459,7 @@ impl App {
             self.error = Some(fl!("write-failed"));
             return;
         };
-        log("invitation answered");
+        debug!("window", "invitation answered");
         self.write(Op::Answer {
             source,
             uid: key.uid.clone(),

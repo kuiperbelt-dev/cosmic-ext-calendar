@@ -210,7 +210,7 @@ fn undo_bar<'a>(change: &Change, today_year: i32, can_undo: bool) -> Element<'a,
         actions = actions.push(button::text(fl!("show-added")).on_press(Message::ShowAdded(*day)));
     }
     if can_undo {
-        actions = actions.push(button::text(back).on_press(Message::Undo));
+        actions = actions.push(button::standard(back).on_press(Message::Undo));
     }
     let actions = actions.push(
         button::icon(icon::from_name("window-close-symbolic"))

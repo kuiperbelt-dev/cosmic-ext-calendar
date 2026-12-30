@@ -290,7 +290,7 @@ pub fn alert_rows<'a>(app: &'a App, ed: &'a Editor) -> Element<'a, Message> {
             at + 1 == shown && !f.alerts.is_empty() && f.alerts.len() + kept.len() < alerts::MOST;
         if more {
             parts.push(
-                button::text(fl!("editor-alert-add"))
+                button::standard(fl!("editor-alert-add"))
                     .on_press(Message::FormAlert(AlertMsg::Add))
                     .into(),
             );
