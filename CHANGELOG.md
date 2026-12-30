@@ -1,5 +1,12 @@
 # Calendar changelog
 
+## 0.1.4 (2026-12-30)
+
+- A time, repeat or flag you give a Google task in Listastic stays when you check the task off or take that back in
+  Calendar while both are open.
+- A Google task made while offline keeps its time and repeat once you are back online.
+- The words of the notifications are ready for translation. English is the only language so far.
+
 ## 0.1.3 (2026-12-30)
 
 - Security: an event in a shared calendar or an invitation could make the calendar service send a file of your

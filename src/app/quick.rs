@@ -419,8 +419,16 @@ impl App {
                     zone: self.model.zone,
                 };
                 let day = task.due.and_then(|d| self.off_view(d.date()));
+                let list = source.uid.clone();
                 let job = self.send_steps(vec![Step::CreateTask { source, ics }]);
                 self.report_extras(saved);
+                // Made offline, it gets another UID later, and Calendar may be closed before its list is read.
+                if !caps.repeat {
+                    let mut tasks = self.model.tasks.without_repeat(&list).unwrap_or_default();
+                    tasks.push(task.clone());
+                    let noted = crate::reminders::note(&list, &tasks);
+                    self.report_extras(noted);
+                }
                 self.offer_undo(
                     Change::Added(day),
                     Back::Steps {

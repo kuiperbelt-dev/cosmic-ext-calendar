@@ -119,7 +119,9 @@ ones from today two years ahead, a series once, and lists them in a drawer.
 Tasks of the EDS task lists are drawn on their due day, and open ones also on today once they are overdue. Month and
 Week give several overdue ones a single line that opens the day; Day lists them. They are checked off from the grid or
 the applet the way Listastic does it. Quick add and a new event's editor can make a task instead. Fields a list cannot
-store are kept in Listastic's `eds-extras.txt`.
+store are kept in Listastic's `eds-extras.txt`. Another program writes it too, so a change here writes only what was
+changed (`Extras::strip_change`), and a change of the file is put on the tasks shown within a second. A reminder made
+offline gets its server's UID later; what is kept follows it (`reminders_core::waiting`).
 
 A task's card has a Repeat menu in every list that can be written. A list that stores repeats gets the rule itself.
 For one that does not, such as Google's, the series is kept in the extras file (`reminders_core::series`): while the

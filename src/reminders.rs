@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 
 use calendar_core::tasks::TaskBook;
 use cosmic::iced::Subscription;
-use reminders_core::Extras;
 use reminders_core::extras::Stamp;
 use reminders_core::settings::Settings;
+use reminders_core::{Extras, Task, waiting};
 
 /// Listastic's ID, which its data folder is named after. Up to Listastic 0.1.1 that was
 /// [`eds_calendar::alerts::EXTRAS_DIR`].
@@ -85,6 +85,44 @@ pub fn follow(book: &mut TaskBook) -> std::io::Result<()> {
         saved = change_extras(|x| book.catch_up(x));
     }
     book.follow(&extras());
+    saved
+}
+
+/// Takes what another program kept, on the tasks read and their series. A file that cannot be read leaves
+/// the views as they are.
+pub fn take_kept(book: &mut TaskBook) -> std::io::Result<()> {
+    if let Some(Ok(extras)) = extras_path().map(|p| Extras::load(&p)) {
+        book.reapply(&extras);
+    }
+    follow(book)
+}
+
+/// Notes the reminders of `tasks`, all of `list`, that wait for their server's UID.
+pub fn note(list: &str, tasks: &[Task]) -> std::io::Result<()> {
+    match extras_path() {
+        Some(path) => waiting::note(&path, list, tasks),
+        None => Ok(()),
+    }
+}
+
+/// For lists just read in full: moves what is kept for a reminder that EDS has saved under its server's UID.
+pub fn follow_uids(book: &mut TaskBook, lists: &[String]) -> std::io::Result<()> {
+    let Some(path) = extras_path() else {
+        return Ok(());
+    };
+    let (mut moved, mut saved) = (false, Ok(()));
+    for list in lists {
+        let Some(tasks) = book.without_repeat(list) else {
+            continue;
+        };
+        match waiting::follow(&path, list, &tasks) {
+            Ok(renamed) => moved |= !renamed.is_empty(),
+            Err(e) => saved = Err(e),
+        }
+    }
+    if moved && let Ok(extras) = Extras::load(&path) {
+        book.reapply(&extras);
+    }
     saved
 }
 

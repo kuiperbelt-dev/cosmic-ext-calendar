@@ -59,14 +59,22 @@ impl App {
             .collect();
         let zone = self.model.zone;
         let extras = crate::reminders::extras();
-        self.model.tasks.apply(reads, zone, &extras, |uid| {
+        let read = self.model.tasks.apply(reads, zone, &extras, |uid| {
             backends
                 .iter()
                 .find(|(id, _)| id == uid)
                 .map(|(_, b)| b.clone())
                 .unwrap_or_default()
         });
+        let saved = crate::reminders::follow_uids(&mut self.model.tasks, &read);
+        self.report_extras(saved);
         self.follow_series();
+    }
+
+    /// Shows what another program kept since the tasks were read.
+    pub(super) fn take_kept(&mut self) {
+        let saved = crate::reminders::take_kept(&mut self.model.tasks);
+        self.report_extras(saved);
     }
 
     /// Shows the followed series on the tasks, after a read or a change to what is kept here.

@@ -63,7 +63,11 @@ fn save(
     };
     let was = book.get(&key).map(|s| s.task.clone());
     let kept = extras.clone();
-    let sent = extras.strip(&task, caps);
+    // Only what was changed here: another program may have kept more since the views were drawn.
+    let sent = match &was {
+        Some(was) => extras.strip_change(was, &task, caps),
+        None => extras.strip(&task, caps),
+    };
     let ics = ical::write_todo_in(&sent, &zone);
     // An entry has no text, so nothing of it can be sent.
     let step = was
@@ -93,10 +97,11 @@ pub fn take_back(
 ) -> Option<Step> {
     let caps = book.caps(&source.uid)?;
     let kept = extras.clone();
-    // `restore_fields` keeps the fields; this is what is left of them for the list.
-    let sent = extras.clone().strip(&before, &caps);
+    let sent = extras.strip_change(left, &before, &caps);
     let change = Change::new(left, &before, sent, kept, caps);
-    restore_fields(book, extras, before, Some(caps), zone);
+    let mut shown = before;
+    extras.reapply(&mut shown, &caps);
+    show(book, shown, zone);
     change.map(|c| modify(source, c.undoing(), zone))
 }
 
@@ -175,13 +180,18 @@ pub fn restore_fields(
     match caps {
         Some(caps) => {
             extras.strip(&task, &caps);
-            // The text is kept for the next start, so it has nothing a series gave the task.
-            let text = as_stored(&task);
-            let ics = ical::write_todo_in(text.as_ref().unwrap_or(&task), &zone);
-            book.replace(task, ics);
+            show(book, task, zone);
         }
         None => extras.forget(&task.uid),
     }
+}
+
+/// Puts `task` on the views.
+fn show(book: &mut TaskBook, task: reminders_core::Task, zone: Tz) {
+    // The text is kept for the next start, so it has nothing a series gave the task.
+    let text = as_stored(&task);
+    let ics = ical::write_todo_in(text.as_ref().unwrap_or(&task), &zone);
+    book.replace(task, ics);
 }
 
 #[cfg(test)]
@@ -443,6 +453,22 @@ mod tests {
         let ics = text(step.flatten().as_ref(), &before);
         assert!(ics.contains("RRULE:FREQ=WEEKLY"), "{ics}");
         assert!(ics.contains("DUE;VALUE=DATE:20270310"), "{ics}");
+    }
+
+    #[test]
+    fn a_repeat_and_time_another_program_keeps_survive_checking_off_and_its_undo() {
+        let kept = "task=t\ndue=20270305T093000\nmade=1\n";
+        let (mut b, source) = google("DUE;VALUE=DATE:20270305\r\n", &Extras::from_text(kept));
+        // The repeat is set elsewhere after the list was read.
+        let mut extras = Extras::from_text(&format!("{kept}repeat=FREQ=WEEKLY\n"));
+        let t = toggle(&mut b, &mut extras, &source, &key("t"), New_York).unwrap();
+        let left = b.get(&key("t")).unwrap().task.clone();
+        take_back(&mut b, &mut extras, &source, &left, t.before.task, New_York);
+        let file = extras.to_text();
+        for line in ["due=20270305T093000\n", "repeat=FREQ=WEEKLY\n"] {
+            assert!(file.contains(line), "{line}: {file}");
+        }
+        assert_eq!(b.get(&key("t")).unwrap().task.repeat, weekly());
     }
 
     #[test]

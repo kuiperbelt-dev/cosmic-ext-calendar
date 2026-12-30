@@ -416,13 +416,14 @@ impl Applet {
             Reply::Tasks(reads) => {
                 let sources = &self.sources;
                 let extras = crate::reminders::extras();
-                self.tasks.apply(reads, self.zone, &extras, |uid| {
+                let read = self.tasks.apply(reads, self.zone, &extras, |uid| {
                     sources
                         .iter()
                         .find(|s| s.uid == uid)
                         .map(|s| s.backend.clone())
                         .unwrap_or_default()
                 });
+                report_extras(crate::reminders::follow_uids(&mut self.tasks, &read));
                 report_extras(crate::reminders::follow(&mut self.tasks));
                 debug!("applet", "tasks shown");
             }
@@ -1219,7 +1220,7 @@ impl cosmic::Application for Applet {
             Message::Join(url) => open_url(&url),
             Message::Toggle(key) => return self.toggle(&key),
             Message::UndoCheck => self.undo_check(),
-            Message::KeptChanged => report_extras(crate::reminders::follow(&mut self.tasks)),
+            Message::KeptChanged => report_extras(crate::reminders::take_kept(&mut self.tasks)),
             Message::UndoExpired(n) => {
                 if self.checked.as_ref().is_some_and(|c| c.number == n) {
                     self.checked = None;

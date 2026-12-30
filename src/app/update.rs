@@ -140,7 +140,7 @@ impl App {
             Message::Quick(m) => return self.on_quick(m),
             Message::TaskWritten(done) => return self.on_task_written(done),
             Message::Task(m) => return self.on_task(m),
-            Message::KeptChanged => self.follow_series(),
+            Message::KeptChanged => self.take_kept(),
             Message::EventMenu(key) => {
                 if let Some(key) = &key {
                     self.model.selected = None;

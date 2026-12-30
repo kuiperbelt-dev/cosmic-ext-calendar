@@ -79,6 +79,14 @@
   </provides>
 
   <releases>
+    <release version="0.1.4" date="2026-12-30">
+      <description>
+        <ul>
+          <li>A time, repeat or flag you give a Google task in Listastic stays when you check the task off in Calendar</li>
+          <li>A Google task made while offline keeps its time and repeat</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.3" date="2026-12-30">
       <description>
         <ul>

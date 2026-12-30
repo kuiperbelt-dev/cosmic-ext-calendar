@@ -174,15 +174,16 @@ impl TaskBook {
 
     /// Takes freshly read lists. `backend` names each list's EDS backend; `extras` holds what lists
     /// cannot store. A list whose read failed keeps what it had, and so does one read before or during a write
-    /// to it: the read that follows the write brings it up to date.
+    /// to it: the read that follows the write brings it up to date. Returns the lists taken.
     pub fn apply(
         &mut self,
         reads: Vec<(String, Result<TaskRead, Error>)>,
         zone: Tz,
         extras: &Extras,
         backend: impl Fn(&str) -> String,
-    ) {
+    ) -> Vec<String> {
         self.zone = zone;
+        let mut taken = Vec::new();
         for (source, read) in reads {
             self.waiting.remove(&source);
             let Ok(read) = read else {
@@ -218,7 +219,32 @@ impl TaskBook {
                 },
             );
             self.follow_list(&source, extras);
+            taken.push(source);
         }
+        taken
+    }
+
+    /// Puts what is kept now on every task, as after another program wrote it: a time, a repeat or a flag its
+    /// list cannot store is in no read of the list.
+    pub fn reapply(&mut self, extras: &Extras) {
+        for list in self.lists.values_mut() {
+            let Some(caps) = list.caps else { continue };
+            list.tasks
+                .iter_mut()
+                .for_each(|s| extras.reapply(&mut s.task, &caps));
+        }
+        self.follow(extras);
+    }
+
+    /// The tasks of `source` as its list holds them, series' entries left out, when the list stores no repeat:
+    /// what `reminders_core::waiting` is told of.
+    pub fn without_repeat(&self, source: &str) -> Option<Vec<Task>> {
+        let list = self.lists.get(source)?;
+        if list.caps?.repeat {
+            return None;
+        }
+        let own = list.tasks.iter().filter(|s| !is_entry(&s.task.uid));
+        Some(own.map(|s| s.task.clone()).collect())
     }
 
     /// Puts the followed series of a list on its tasks: the entries, which have no text of their own, and the
