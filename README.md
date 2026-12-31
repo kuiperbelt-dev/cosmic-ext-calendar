@@ -2,7 +2,7 @@
 
 # Calendar
 
-Your Google, Microsoft and Nextcloud calendars on your desktop. Type “lunch with Ana friday 12:30” and it's in, and answer your invitations there too. If you miss the calendar on your Mac or PC, this is it.
+Your Google, Microsoft and Nextcloud calendars and tasks in one place, in a window and in the panel. Drag events around on the week, answer invitations, and get alerts without opening a browser.
 
 [Manual](docs/MANUAL.md) · [kuiperbelt.dev/calendar](https://kuiperbelt.dev/calendar/) · [What's new](CHANGELOG.md)
 

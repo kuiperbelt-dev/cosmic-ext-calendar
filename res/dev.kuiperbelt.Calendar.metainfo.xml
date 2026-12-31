@@ -14,12 +14,11 @@
 
   <description>
     <p>
-      See your week, month and year, add an event by typing it the way you would say it, and answer invitations.
       Calendar shows the calendars and task lists of your Google, Microsoft, Nextcloud and other accounts, and ones
       kept only on this computer.
     </p>
     <ul>
-      <li>Type "lunch with Ana friday 12:30 at Cafe" and check what was read before saving</li>
+      <li>Add an event by typing one line with the title, day, time and place</li>
       <li>Make, move and resize events, repeating ones too, and take a change back with Undo</li>
       <li>Accept, maybe or decline invitations</li>
       <li>See your tasks on the day they are due, and check them off</li>
