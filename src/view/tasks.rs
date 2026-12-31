@@ -2,6 +2,8 @@
 
 use calendar_core::ViewKind;
 use calendar_core::format::time_label;
+use std::time::Instant;
+
 use calendar_core::tasks::{Item, TaskKey, fold_carried, is_google};
 use chrono::{Datelike, NaiveDate};
 use cosmic::iced::widget::container::Style;
@@ -9,6 +11,7 @@ use cosmic::iced::widget::{rich_text, span};
 use cosmic::iced::{Alignment, Background, Border, Color, Length};
 use cosmic::widget::{self, button, column, container, icon, row, text};
 use cosmic::{Element, theme};
+use cosmic_ext_parts::motion::{self, CheckLook, Done};
 use reminders_core::{Due, Task, is_entry};
 
 use super::options::before_words;
@@ -28,35 +31,33 @@ fn color_of(app: &App, source: &str) -> Option<Color> {
         .and_then(parse_hex)
 }
 
+/// The check last made here: the task and when. Its circle draws the mark.
+pub type Checked = Option<(TaskKey, Instant)>;
+
+/// How the circle of `key` stands: a check just made draws itself, any other is at rest.
+pub fn done_look(checked: &Checked, key: &TaskKey, done: bool) -> Option<Done> {
+    done.then(|| match checked {
+        Some((k, since)) if k == key => Done::Now(*since),
+        _ => Done::Long,
+    })
+}
+
 /// The check circle in the list's color: an outline while open, filled with a mark when done.
 /// `press` is absent for a list that cannot be changed.
 pub fn circle<'a, M: Clone + 'static>(
     color: Option<Color>,
-    done: bool,
+    done: Option<Done>,
     press: Option<M>,
 ) -> Element<'a, M> {
-    let mark: Element<'a, M> = if done {
-        icon::from_name("object-select-symbolic").size(8).into()
-    } else {
-        widget::space::horizontal().width(0.0).into()
+    let t = theme::active();
+    let base = color.unwrap_or_else(|| t.cosmic().accent.base.into());
+    let look = CheckLook {
+        ring: base,
+        fill: base,
+        mark: style::on_color(&t, base),
+        ring_width: 2.0,
     };
-    let ring = container(mark)
-        .center(Length::Fixed(CIRCLE))
-        .class(theme::Container::custom(move |t| {
-            let c = t.cosmic();
-            let base = color.unwrap_or_else(|| c.accent.base.into());
-            Style {
-                background: done.then_some(Background::Color(base)),
-                icon_color: Some(style::on_color(t, base)),
-                border: Border {
-                    radius: (CIRCLE / 2.0).into(),
-                    width: 2.0,
-                    color: base,
-                },
-                ..Default::default()
-            }
-        }));
-    button::custom(ring)
+    button::custom(motion::check(CIRCLE, look, done))
         .padding((TASK_H - CIRCLE) / 2.0)
         .class(theme::Button::Icon)
         .on_press_maybe(press)
@@ -222,7 +223,7 @@ pub fn line<'a>(
         .align_y(Alignment::Center)
         .push(circle(
             color_of(app, &item.key.source).map(|c| if item.later { faded(c) } else { c }),
-            done,
+            done_look(&app.task_checked, &item.key, done),
             toggle_press(app, &item.key).filter(|_| !item.later),
         ))
         .push(open);
@@ -343,7 +344,7 @@ fn card<'a>(app: &'a App, item: &Item<'a>) -> Element<'a, Message> {
         .align_y(Alignment::Center)
         .push(circle(
             color,
-            task.done,
+            done_look(&app.task_checked, key, task.done),
             toggle_press(app, key).filter(|_| !item.later),
         ))
         .push(text::title4(task.title.clone()).width(Length::Fill));
@@ -399,7 +400,11 @@ fn card<'a>(app: &'a App, item: &Item<'a>) -> Element<'a, Message> {
             row::with_capacity(2)
                 .spacing(sp.space_xxs)
                 .align_y(Alignment::Center)
-                .push(circle(color, sub.done, toggle_press(app, &sub_key)))
+                .push(circle(
+                    color,
+                    done_look(&app.task_checked, &sub_key, sub.done),
+                    toggle_press(app, &sub_key),
+                ))
                 .push(text::body(sub.title.clone()).width(Length::Fill)),
         );
     }

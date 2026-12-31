@@ -1,5 +1,7 @@
 //! What the window does with tasks and with the writes of [`crate::task_io`].
 
+use std::time::Instant;
+
 use calendar_core::tasks::TaskKey;
 use chrono::NaiveDate;
 use cosmic::app::Task as AppTask;
@@ -139,6 +141,7 @@ impl App {
             "task {}",
             if t.completed { "checked" } else { "unchecked" }
         );
+        self.task_checked = t.completed.then(|| (key.clone(), Instant::now()));
         // With nothing to write there is no job to hear of; no write is ever given this number.
         let job = match t.step {
             Some(step) => self.send_steps(vec![step]),

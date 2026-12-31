@@ -26,6 +26,7 @@ fn main() {
         cosmic_ext_log::line(cosmic_ext_log::Level::Warning, kind, format_args!("{text}"));
     });
     cosmic_ext_calendar::take_over();
+    cosmic_ext_parts::motion::follow_preference();
     // `args()` panics on text that is not UTF-8, and would print it.
     let args: Vec<String> = match std::env::args_os()
         .skip(1)

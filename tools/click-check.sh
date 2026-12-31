@@ -335,14 +335,14 @@ shotas task-rolled
 
 # ---------------------------------------------------------------- quick add, with undo
 TASKS=true scenario
-vin "chord ctrl+n" "wait 0.6" "text lunch with Ana friday 12:30 to 1:30 at Cafe #work" "wait 0.6"
+vin "chord ctrl+n" "wait 0.6" "text meeting friday 12:30 to 1:30 at Office #work" "wait 0.6"
 shotas quick-event
 vin "key enter" "wait 0.5"
 settle
-check "quick add saves the event it read" has 2027-03-12 2027-03-13 "Work|lunch with Ana|2027-03-12 12:30|2027-03-12 13:30"
+check "quick add saves the event it read" has 2027-03-12 2027-03-13 "Work|meeting|2027-03-12 12:30|2027-03-12 13:30"
 shotas quick-added
 vin "chord ctrl+z" "wait 1.5"
-check "and ctrl+z takes it back" hasnt 2027-03-12 2027-03-13 "Work|lunch with Ana|2027-03-12 12:30|2027-03-12 13:30"
+check "and ctrl+z takes it back" hasnt 2027-03-12 2027-03-13 "Work|meeting|2027-03-12 12:30|2027-03-12 13:30"
 vin "chord ctrl+n" "wait 0.6" "text task water the plants today #errands" "wait 0.6"
 shotas quick-task
 vin "key enter" "wait 1.5"
@@ -367,11 +367,11 @@ check "undo pressed before the answer holds after another change" has 2027-03-09
 scenario
 vin "chord ctrl+n" "wait 0.6" "text lunch friday 12:30" "wait 0.6" "key enter" "wait 0.5"
 check "quick add saves" has 2027-03-12 2027-03-13 "Work|lunch|2027-03-12 12:30|2027-03-12 13:30"
-"$GUI_REPO/tools/test-eds.sh" ctl "$RIG" exec env TZ=America/New_York "$GUI_REPO/target/release/examples/rename" Work lunch "lunch with Ana"
+"$GUI_REPO/tools/test-eds.sh" ctl "$RIG" exec env TZ=America/New_York "$GUI_REPO/target/release/examples/rename" Work lunch "meeting"
 sleep 1
 vin "chord ctrl+z" "wait 1.5"
 settle
-check "undo leaves a new event that another program changed since" has 2027-03-12 2027-03-13 "Work|lunch with Ana|2027-03-12 12:30|2027-03-12 13:30"
+check "undo leaves a new event that another program changed since" has 2027-03-12 2027-03-13 "Work|meeting|2027-03-12 12:30|2027-03-12 13:30"
 
 # ---------------------------------------------------------------- New on the first screen, and what it makes
 # new_as_typed: a fresh rig and app with the settings as they come, then quick add.

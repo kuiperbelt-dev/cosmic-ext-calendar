@@ -6,5 +6,6 @@ fn main() -> cosmic::iced::Result {
         cosmic_ext_log::line(cosmic_ext_log::Level::Warning, kind, format_args!("{text}"));
     });
     cosmic_ext_calendar::take_over();
+    cosmic_ext_parts::motion::follow_preference();
     cosmic_ext_calendar::applet::run(std::env::args().skip(1).collect())
 }

@@ -160,6 +160,7 @@ pub struct App {
     pub quick: Option<QuickBox>,
     /// The task whose card is open, as listed on a day.
     pub task_selected: Option<(calendar_core::tasks::TaskKey, chrono::NaiveDate)>,
+    pub task_checked: crate::view::tasks::Checked,
     /// The task keys act on once its card or menu has closed, as `focus` is for an event.
     pub task_focus: Option<(calendar_core::tasks::TaskKey, chrono::NaiveDate)>,
     /// The task whose right-click menu is open, on the day it was clicked.
@@ -818,6 +819,7 @@ impl Application for App {
             editor: None,
             quick: None,
             task_selected: None,
+            task_checked: None,
             task_focus: None,
             task_menu: None,
             task_jobs,

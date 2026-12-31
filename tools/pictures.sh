@@ -83,7 +83,7 @@ for scene in $SCENES; do
         month) vin "chord ctrl+3" "wait 1" ;;
         year) vin "chord ctrl+4" "wait 1" ;;
         quick-add)
-            vin "chord ctrl+n" "wait 1" "text lunch with Ana friday 12:30 to 1:30 at Cafe #work" "wait 1" ;;
+            vin "chord ctrl+n" "wait 1" "text meeting friday 12:30 to 1:30 at Office #work" "wait 1" ;;
         editor)
             vin "chord ctrl+n" "wait 1" "text Gym" "wait 0.5" "chord ctrl+enter" "wait 1.2"
             click 470 372 1

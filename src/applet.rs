@@ -7,6 +7,7 @@ use cosmic_ext_log::{debug, error};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, mpsc};
 use std::time::Duration;
+use std::time::Instant;
 
 use account_bar::Bar;
 use calendar_core::accounts::affected;
@@ -147,6 +148,8 @@ pub struct Applet {
     task_jobs: mpsc::Sender<Job>,
     writes: u64,
     checked: Option<Checked>,
+    /// The circle that draws its check.
+    just_checked: crate::view::tasks::Checked,
     /// Why the last change of a task was not made.
     notice: Option<String>,
     seq: u64,
@@ -273,6 +276,7 @@ impl Applet {
             return Task::none();
         };
         debug!("applet", "task changed");
+        self.just_checked = t.completed.then(|| (key.clone(), Instant::now()));
         if let Some(step) = t.step {
             self.write_task(step);
         } else {
@@ -934,7 +938,7 @@ impl Applet {
             )
             .push(crate::view::tasks::circle(
                 self.color_of(&item.key.source),
-                done,
+                crate::view::tasks::done_look(&self.just_checked, &item.key, done),
                 press,
             ))
             .push(title)
@@ -1097,6 +1101,7 @@ impl cosmic::Application for Applet {
             task_jobs,
             writes: 0,
             checked: None,
+            just_checked: None,
             notice: None,
             seq: 0,
             pending: None,

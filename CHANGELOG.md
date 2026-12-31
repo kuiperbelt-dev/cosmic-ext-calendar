@@ -1,5 +1,9 @@
 # Calendar changelog
 
+## 0.1.5 (2026-12-31)
+
+- Checking a task off draws the check mark in its circle.
+
 ## 0.1.4 (2026-12-30)
 
 - A time, repeat or flag you give a Google task in Listastic stays when you check the task off or take that back in

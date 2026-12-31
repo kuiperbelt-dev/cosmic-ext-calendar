@@ -78,6 +78,13 @@
   </provides>
 
   <releases>
+    <release version="0.1.5" date="2026-12-31">
+      <description>
+        <ul>
+          <li>Checking a task off draws the check mark in its circle</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.4" date="2026-12-30">
       <description>
         <ul>

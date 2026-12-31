@@ -989,7 +989,7 @@ dependencies = [
 
 [[package]]
 name = "cosmic-ext-calendar"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "account-bar",
  "anchored",
@@ -1029,7 +1029,10 @@ name = "cosmic-ext-parts"
 version = "0.1.0"
 dependencies = [
  "cosmic-ext-new-id",
+ "iced_accessibility",
  "libcosmic",
+ "zbus 6.7.0",
+ "zruntime",
 ]
 
 [[package]]
