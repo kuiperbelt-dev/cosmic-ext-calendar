@@ -2,13 +2,13 @@
 
 # Calendar
 
-Your Google, Microsoft and Nextcloud calendars and tasks in one place, in a window and in the panel. Drag events around on the week, answer invitations, and get alerts without opening a browser.
+Your Google, Microsoft and Nextcloud calendars and tasks in one place, in a window and in the panel. Answer invitations and get alerts without opening a browser.
 
 [Manual](docs/MANUAL.md) · [kuiperbelt.dev/calendar](https://kuiperbelt.dev/calendar/) · [What's new](CHANGELOG.md)
 
 ![Week view](docs/images/week.png)
 
-Your tasks show on the day they're due, and a clock for the panel tells you what's next. You don't need an account. Calendars can stay on this computer.
+Drag events around on the week to move them. Your tasks show on the day they're due, and a clock for the panel tells you what's next. You don't need an account. Calendars can stay on this computer.
 
 ## Install
 
