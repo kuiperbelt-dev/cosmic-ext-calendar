@@ -52,7 +52,9 @@ mod colors;
 mod delete;
 mod dialogs;
 mod first_run;
+mod give;
 mod google;
+mod import;
 mod message;
 mod navigate;
 mod pointer;
@@ -62,6 +64,10 @@ mod show;
 mod tasks;
 mod update;
 mod writing;
+
+pub use give::{DropAt, OWN_DRAG};
+pub use import::{Import, ImportMsg};
+use quick::form_of;
 
 /// Narrower than this, the sidebar takes the whole window and the toolbar wraps.
 const NARROW_W: f32 = 600.0;
@@ -173,6 +179,8 @@ pub struct App {
     /// The event whose right-click menu is open.
     pub event_menu: Option<calendar_core::EventKey>,
     pub drag: Option<Drag>,
+    /// What the dragged event is given out as, once it has been read.
+    given: Option<(EventKey, cosmic_ext_parts::transfer::Load)>,
     pub search: Option<Search>,
     search_jobs: mpsc::Sender<Job>,
     /// Events with guests from today on; the unanswered ones are the sidebar's Invitations.
@@ -213,7 +221,7 @@ pub struct App {
     /// What stood around the hour grid when it last reported its position.
     surroundings: Surroundings,
     next_write: u64,
-    /// Counts the previews asked for.
+    /// Numbers the previews and other questions asked of the calendar service.
     previews: u64,
     calendar_names: Vec<String>,
     last_plan: Option<ReadPlan>,
@@ -240,6 +248,9 @@ pub struct App {
     pub toasts: Toasts<Message>,
     pub(crate) menus: Menus<Message>,
     alerter_choices: Vec<String>,
+    /// The question about a calendar file that was opened or dropped.
+    pub import: Option<Box<Import>>,
+    adding: Option<import::Adding>,
     /// The event a notification asked for, until its day has been read.
     to_show: Option<calendar_core::show::Show>,
     /// True when a local calendar holds an event; None until EDS has said.
@@ -481,7 +492,8 @@ impl App {
                 } else {
                     self.try_show()
                 };
-                return Task::batch([ask, place]);
+                let import = self.import_calendars();
+                return Task::batch([ask, place, import]);
             }
             Reply::Sources(Err(e)) => {
                 debug!("window", "EDS unavailable: {e}");
@@ -697,7 +709,8 @@ impl App {
         if self.menus.escape(captured) {
             return Task::none();
         }
-        if self.pending.is_some() {
+        if self.import.take().is_some() {
+        } else if self.pending.is_some() {
             return self.cancel_pending();
         } else if let Some(menu) = &mut self.color_menu {
             // The custom color closes first.
@@ -828,6 +841,7 @@ impl Application for App {
             pending: None,
             event_menu: None,
             drag: None,
+            given: None,
             search: None,
             search_jobs,
             invitations: Vec::new(),
@@ -879,6 +893,8 @@ impl Application for App {
             toasts: Toasts::new(Message::ToastClose),
             menus,
             alerter_choices: vec![fl!("alerts-cosmic-long"), fl!("alerts-evolution-long")],
+            import: None,
+            adding: None,
             to_show: None,
             local_events: None,
             month_week_h: std::cell::Cell::new(0.0),
@@ -895,9 +911,13 @@ impl Application for App {
             (None, None) => app.scroll_to_hours(),
         };
         let sign = app.watch_loading();
+        let files = match flags.files() {
+            Some(paths) => app.on_import(ImportMsg::Open(paths)),
+            None => Task::none(),
+        };
         (
             app,
-            Task::batch([menu_actions, first, sign, alerts::start()]),
+            Task::batch([menu_actions, first, sign, files, alerts::start()]),
         )
     }
 
@@ -912,6 +932,10 @@ impl Application for App {
                 && let Some(day) = args.first().and_then(|d| d.parse().ok())
             {
                 return self.show_day(day);
+            }
+            if action == message::OPEN_FILES {
+                let paths = args.iter().map(Into::into).collect();
+                return self.on_import(ImportMsg::Open(paths));
             }
         }
         Task::none()
@@ -1059,8 +1083,24 @@ impl Application for App {
 
     fn view(&self) -> Element<'_, Message> {
         // Around everything, also while no drawer is open: the content keeps its place in the tree.
+        // A calendar file can be dropped anywhere; the days inside take text as well.
+        // Nothing is taken, and nothing marked, while a dialog is up.
+        let wants = cosmic_ext_parts::transfer::Wants::new();
+        let wants = if self.blocked() {
+            wants
+        } else {
+            wants.own("text/calendar").files().not(OWN_DRAG)
+        };
+        let content = cosmic_ext_parts::transfer::source(
+            cosmic_ext_parts::transfer::area(view::content(self), wants, |given| {
+                Message::Import(ImportMsg::Dropped(given))
+            }),
+            self.core.main_window_id(),
+            || self.drag_load(),
+        )
+        .on_start(Message::GaveOut);
         drawer::with(
-            view::content(self),
+            content,
             self.drawer.map(|d| view::drawer(self, d)),
             drawer::place(self.window.0, BESIDE_DRAWER_MIN),
         )

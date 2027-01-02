@@ -11,7 +11,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/gui-lib.sh"
 OUT=${1:?usage: pictures.sh OUTDIR [SCENE...]}
 shift
-SCENES=${*:-week month year quick-add editor invitation invitations search settings colors signed-out applet}
+SCENES=${*:-week month year quick-add editor invitation invitations search settings colors signed-out import applet}
 SCALE=${SCALE:-1}
 APPLET=${APPLET:-$BIN-applet}
 mkdir -p "$OUT"
@@ -93,10 +93,18 @@ for scene in $SCENES; do
         invitations) click 75 71 1.2 ;;
         search) vin "chord ctrl+4" "wait 0.8" "chord ctrl+f" "wait 0.8" "text stand" "wait 1.5" ;;
         settings) vin "chord ctrl+comma" "wait 1.2" ;;
+        import) # a second start hands the file to the open window, as a file manager does
+            printf '%s\r\n' BEGIN:VCALENDAR VERSION:2.0 BEGIN:VEVENT UID:club DTSTART:20270311T190000Z \
+                DTEND:20270311T203000Z 'SUMMARY:Garden club' 'LOCATION:Library\, Room 2' 'DESCRIPTION:Bring seeds.' \
+                END:VEVENT END:VCALENDAR > "$WORK/club.ics"
+            mapfile -t vars < <(rig_env)
+            env -i PATH="$FAKES:$PATH" "${vars[@]}" TZ=America/New_York WAYLAND_DISPLAY="$SOCK" \
+                timeout 10 "$BIN" "$WORK/club.ics" > /dev/null 2>&1
+            sleep 2.5 ;;
         colors) vin "move 100 316" "wait 0.3" "rightclick" "wait 1" ;;
         signed-out)
             "$GUI_REPO/tools/test-eds.sh" ctl "$RIG" attention true > /dev/null
-            wait_for "$WORK/app.log" "1 not working" 30 || gdie "the sign-out was not noticed"
+            wait_for "$WORK/app.log" "1 of 1 accounts cannot be updated" 30 || gdie "the sign-out was not noticed"
             sleep 1.5 ;;
     esac
     take "$scene"

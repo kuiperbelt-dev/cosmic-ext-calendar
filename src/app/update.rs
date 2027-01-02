@@ -111,10 +111,12 @@ impl App {
             }
             Message::ResizePress(key) => self.press_resize(key),
             Message::PointerMoved(p) => {
+                let mut started = false;
                 if let Some(d) = &mut self.drag {
                     let o = *d.origin.get_or_insert(p);
                     d.at = p;
                     if (p.x - o.x).hypot(p.y - o.y) >= calendar_core::edit::DRAG_THRESHOLD {
+                        started = !d.active;
                         d.active = true;
                     }
                 }
@@ -125,7 +127,18 @@ impl App {
                         c.active = true;
                     }
                 }
+                if started {
+                    return self.read_for_drag();
+                }
             }
+            Message::GiveRead(key, load) => self.given = Some((key, load)),
+            // The drag inside the window is over: the event stays where it is.
+            Message::GaveOut => {
+                self.drag = None;
+                self.given = None;
+            }
+            Message::Dropped(at, given) => return self.dropped(at, given),
+            Message::Import(m) => return self.on_import(m),
             Message::PointerReleased => {
                 if self.creating.is_some() {
                     return self.release_creating();

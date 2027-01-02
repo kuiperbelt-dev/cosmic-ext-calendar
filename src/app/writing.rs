@@ -42,10 +42,11 @@ impl App {
     }
 
     /// True while a dialog is open: keys that act on events wait.
-    pub(super) fn blocked(&self) -> bool {
+    pub(crate) fn blocked(&self) -> bool {
         self.editor.is_some()
             || self.quick.is_some()
             || self.pending.is_some()
+            || self.import.is_some()
             || self.dialog_open
             || self.color_menu.as_ref().is_some_and(|m| m.picker.is_some())
     }

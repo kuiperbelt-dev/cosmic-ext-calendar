@@ -35,6 +35,18 @@ impl Cli {
         }
     }
 
+    /// Calendar files to open, by their full paths.
+    pub fn open_files(paths: Vec<String>) -> Cli {
+        Cli {
+            show: Some((ShowCommand(OPEN_FILES), paths)),
+        }
+    }
+
+    pub(super) fn files(&self) -> Option<Vec<std::path::PathBuf>> {
+        let (command, words) = self.show.as_ref()?;
+        (command.0 == OPEN_FILES).then(|| words.iter().map(Into::into).collect())
+    }
+
     pub fn show_day(day: NaiveDate) -> Cli {
         Cli {
             show: Some((ShowCommand(SHOW_DAY), vec![day.to_string()])),
@@ -58,6 +70,7 @@ impl Cli {
 
 pub const SHOW_EVENT: &str = "show-event";
 pub const SHOW_DAY: &str = "show-day";
+pub const OPEN_FILES: &str = "open-files";
 
 #[derive(Clone, Debug)]
 pub struct ShowCommand(&'static str);
@@ -94,6 +107,7 @@ pub enum MenuAction {
     Next,
     Refresh,
     NewEvent,
+    OpenFile,
     FocusNext,
     FocusPrevious,
     OpenFocused,
@@ -189,6 +203,7 @@ pub fn keybinds() -> HashMap<KeyBind, MenuAction> {
     bind(vec![Ctrl], named(Named::ArrowRight), MenuAction::Next);
     bind(vec![Ctrl], ch("r"), MenuAction::Refresh);
     bind(vec![Ctrl], ch("n"), MenuAction::NewEvent);
+    bind(vec![Ctrl], ch("o"), MenuAction::OpenFile);
     bind(vec![Ctrl], ch("e"), MenuAction::EditSelected);
     bind(vec![Ctrl], named(Named::ArrowDown), MenuAction::FocusNext);
     bind(vec![Ctrl], named(Named::ArrowUp), MenuAction::FocusPrevious);
@@ -248,6 +263,14 @@ pub enum Message {
     DeleteSelected,
     PointerMoved(Point),
     PointerReleased,
+    /// The dragged event has been read, to be given out.
+    GiveRead(EventKey, cosmic_ext_parts::transfer::Load),
+    /// The dragged event has left the window and is on the pointer.
+    GaveOut,
+    /// Something was dropped on a day.
+    Dropped(super::DropAt, cosmic_ext_parts::transfer::Given),
+    /// A calendar file and the question about it.
+    Import(super::ImportMsg),
     /// How far down the hour grid is, and how high it is.
     Scrolled(f32, f32),
     FormTitle(String),

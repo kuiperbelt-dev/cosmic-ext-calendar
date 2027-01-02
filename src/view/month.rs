@@ -17,7 +17,7 @@ use super::grid::{BAR_H, CHIP_INSET, bar_lines};
 use super::popover;
 use super::style::{self, entry_color, hline, one_line, vline, weekday_short};
 use super::tasks::{self, TaskRow};
-use crate::app::{App, Message};
+use crate::app::{App, DropAt, Message};
 use crate::fl;
 
 const DATE_ROW_H: f32 = 30.0;
@@ -172,7 +172,8 @@ fn week<'a>(app: &'a App, w: &MonthWeek, week_h: f32, fitting: usize) -> Element
             lit,
         );
         // Events, tasks and counts inside take their own presses first.
-        cells = cells.push(mouse_area(cell).on_press(Message::NewOnDay(d)));
+        let cell = mouse_area(cell).on_press(Message::NewOnDay(d));
+        cells = cells.push(style::takes_text(app, cell, DropAt::Day(d)));
     }
     let visible: Vec<Bar> = w
         .bars

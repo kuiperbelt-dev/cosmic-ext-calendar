@@ -219,6 +219,7 @@ impl App {
                 Task::none()
             }
             MenuAction::NewEvent => self.update(Message::NewEvent),
+            MenuAction::OpenFile => self.on_import(super::ImportMsg::Choose),
             MenuAction::FocusNext => self.step_focus(1),
             MenuAction::FocusPrevious => self.step_focus(-1),
             MenuAction::OpenFocused => {

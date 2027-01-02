@@ -1,3 +1,17 @@
+cosmic-ext-calendar (0.2.0) unstable; urgency=medium
+
+  * Open calendar files (.ics): drop one on the window, choose File >
+    Open calendar file (Ctrl+O), or open it from your file manager.
+    Calendar shows what is in it and adds only what you confirm, with
+    Undo.
+  * Drag an event out of the window to give it to another app: as a
+    calendar file, or as one line of text with its title and time. The
+    file leaves out the notes, the guests, attachments and alerts.
+  * Drop text on a day to start a new event there. A time in the text,
+    such as "1pm", becomes the event's time.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Fri, 01 Jan 2027 20:49:51 -0500
+
 cosmic-ext-calendar (0.1.5) unstable; urgency=medium
 
   * Checking a task off draws the check mark in its circle.

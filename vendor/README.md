@@ -11,7 +11,8 @@ made by `tools/sync-shared.sh`; `tools/sync-shared.sh --check` fails when they d
 | `cosmic-ext-eds/mini-month` | the small month of the sidebar and of the date picker | the same | GPL-3.0-or-later |
 | `cosmic-ext-eds/anchored` | the card beside the thing it belongs to | the same | GPL-3.0-or-later |
 | `reminders-core/` | task model, iCalendar tasks and the quick-add parser | cosmic-ext-listastic d8e2614d4890de591669fc3ee7faec66166efff9 | GPL-3.0-or-later |
-| `cosmic-ext-parts/` | menus, drawer, sidebar, search box and empty page shared with our other apps, see its `SOURCE` | not synced here; `tools/copy-to.sh` of cosmic-ext-parts | GPL-3.0-or-later |
+| `cosmic-ext-parts/` | menus, drawer, sidebar, search box, empty page and drag and drop shared with our other apps, see its `SOURCE` | not synced here; `tools/copy-to.sh` of cosmic-ext-parts | GPL-3.0-or-later |
+| `smithay-clipboard/` | the clipboard library with changes for drops, see its `PATCH.md` and `SOURCE` | not synced here; `tools/copy-to.sh --crate smithay-clipboard` of cosmic-ext-parts | MIT |
 | `iced_graphics/` | libcosmic's renderer crate with one change, see its `PATCH.md` | not synced | MIT |
 
 The time zone table in `cosmic-ext-eds/eds-calendar/src/winzones.rs` comes from Unicode CLDR

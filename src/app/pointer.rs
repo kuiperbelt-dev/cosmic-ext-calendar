@@ -61,6 +61,7 @@ impl App {
                 Some((edit::clamp_span(days, g.first, g.last, g.total), 0))
             }
             DragKind::Resize => Some(edit::drag_shift(0.0, dy, 0.0, view::grid::HOUR_H)),
+            DragKind::Out => None,
         }
     }
 
@@ -73,6 +74,7 @@ impl App {
             DragKind::Time { .. } => edit::shifted(e.start, e.end, days, minutes),
             DragKind::Days(_) => edit::shifted_days(e.start, e.end, days),
             DragKind::Resize => (e.start, edit::resized(e.start, e.end, minutes)),
+            DragKind::Out => return None,
         };
         Some((key, s, t))
     }
@@ -124,8 +126,11 @@ impl App {
             })
         };
         let movable = inside && self.times_can_change(e);
-        match kind.filter(|_| movable) {
+        // With a dialog or the editor up a press only selects.
+        let out = (!self.blocked()).then_some(DragKind::Out);
+        match kind.filter(|_| movable).or(out) {
             Some(kind) => {
+                self.given = None;
                 self.drag = Some(Drag {
                     key,
                     origin: None,
@@ -165,6 +170,12 @@ impl App {
         });
     }
 
+    /// Whether a place of the pointer is beyond the window's edge.
+    fn outside(&self, at: Point) -> bool {
+        let (w, h) = self.window;
+        at.x < 0.0 || at.y < 0.0 || at.x >= w || at.y >= h
+    }
+
     pub(super) fn release(&mut self) -> Task<Message> {
         let Some(d) = self.drag.as_ref() else {
             return Task::none();
@@ -173,11 +184,16 @@ impl App {
         let kind = d.kind;
         let shift = self.drag_shift();
         let active = d.active;
+        let out = kind != DragKind::Resize && active && self.outside(d.at);
         self.drag = None;
+        if out {
+            // On its way to another app and let go before its file was ready.
+            return Task::none();
+        }
         let Some(entry) = self.model.entries().iter().find(|e| e.key == key).cloned() else {
             return Task::none();
         };
-        if !active {
+        if !active || kind == DragKind::Out {
             debug!("window", "event selected");
             self.focus = Some(key.clone());
             self.model.selected = Some(key);
@@ -197,6 +213,7 @@ impl App {
             DragKind::Time { .. } => edit::shifted(entry.start, entry.end, days, minutes),
             DragKind::Days(_) => edit::shifted_days(draft.start, draft.end, days),
             DragKind::Resize => (draft.start, edit::resized(entry.start, entry.end, minutes)),
+            DragKind::Out => return Task::none(),
         };
         // A pull past either bound changes nothing.
         if (draft.start, draft.end) == (entry.start, entry.end) {

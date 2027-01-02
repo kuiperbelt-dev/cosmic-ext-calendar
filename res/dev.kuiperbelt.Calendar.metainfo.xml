@@ -21,6 +21,7 @@
       <li>Add an event by typing one line with the title, day, time and place</li>
       <li>Make, move and resize events, repeating ones too, and take a change back with Undo</li>
       <li>Accept, maybe or decline invitations</li>
+      <li>Open calendar files and add what is in them, and drag events out to other apps</li>
       <li>See your tasks on the day they are due, and check them off</li>
       <li>Glance at the month and your next events from the panel</li>
     </ul>
@@ -78,6 +79,15 @@
   </provides>
 
   <releases>
+    <release version="0.2.0" date="2027-01-01">
+      <description>
+        <ul>
+          <li>Open calendar files (.ics): drop one on the window, choose File &gt; Open calendar file (Ctrl+O), or open it from your file manager. Calendar shows what is in it and adds only what you confirm, with Undo</li>
+          <li>Drag an event out of the window to give it to another app: as a calendar file, or as one line of text with its title and time. The file leaves out the notes, the guests, attachments and alerts</li>
+          <li>Drop text on a day to start a new event there. A time in the text, such as "1pm", becomes the event's time</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.5" date="2026-12-31">
       <description>
         <ul>

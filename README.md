@@ -10,6 +10,8 @@ Your Google, Microsoft and Nextcloud calendars and tasks in one place, in a wind
 
 Drag events around on the week to move them. Your tasks show on the day they're due, and a clock for the panel tells you what's next. You don't need an account. Calendars can stay on this computer.
 
+Open a calendar file (`.ics`) from a booking or an invitation and see what is in it before you add it. Drag an event out to give it to another app, or drop text on a day to start an event from it.
+
 ## Install
 
 For Pop!_OS, Ubuntu 24.04 or newer, Debian 13, and Fedora 44 and 45, on 64-bit Intel and AMD processors. Calendar is made for COSMIC. `cosmic-ext-alerts` is what shows the notifications.
@@ -39,7 +41,7 @@ To edit tasks and task lists, install [Listastic](https://github.com/kuiperbelt-
 
 ## First steps
 
-Click **Accounts…** and sign in to your account, or choose **Use this computer only**. Then press Ctrl+N and type an event on one line, like `lunch with Ana friday 12:30 to 1:30 at Cafe`. You see what it understood before you save.
+Click **Accounts…** and sign in to your account, or choose **Use this computer only**. Then press Ctrl+N and type an event on one line, like `meeting friday 12:30 to 1:30 at Office`. You see what it understood before you save.
 
 For the clock, open COSMIC Settings, go to Desktop, Panel, Configure panel applets, click **Add applet** and pick **Calendar**.
 

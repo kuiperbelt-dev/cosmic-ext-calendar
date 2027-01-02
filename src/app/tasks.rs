@@ -304,9 +304,10 @@ impl App {
             }
             self.error = Some(text);
         }
+        let next = self.imported(&done);
         self.read(true);
         self.read_tasks();
         self.leave_if_settled();
-        AppTask::none()
+        next
     }
 }

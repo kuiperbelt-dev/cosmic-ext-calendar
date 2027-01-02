@@ -17,6 +17,7 @@ use cosmic::{Element, theme};
 use super::popover;
 use super::style::{self, Weight, chip, entry_color, hline, one_line, vline, weekday_short};
 use super::tasks::{self, TASK_H, TaskRow};
+use crate::app::DropAt;
 use crate::app::{App, Message, QUARTER_H};
 use crate::editing::DragKind;
 use crate::fl;
@@ -65,12 +66,12 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .push(day_header(app, &layout))
         .push(all_day(app, &layout))
         .push(hline())
-        .push(
+        .push(cosmic_ext_parts::transfer::clip(
             widget::scrollable(hours(app, &layout))
                 .id(app.scroll_id.clone())
                 .on_scroll(|v| Message::Scrolled(v.absolute_offset().y, v.bounds().height))
                 .height(Length::Fill),
-        )
+        ))
         .into()
 }
 
@@ -156,9 +157,9 @@ fn all_day<'a>(app: &'a App, layout: &GridLayout) -> Element<'a, Message> {
     for day in &layout.days {
         let cell = row::with_capacity(1).push(vline()).width(Length::Fill);
         let lit = tint.is_some_and(|(a, b)| a <= *day && *day <= b);
-        lines = lines.push(
-            mouse_area(style::drop_tint(cell.into(), lit)).on_press(Message::AllDayPress(*day)),
-        );
+        let cell =
+            mouse_area(style::drop_tint(cell.into(), lit)).on_press(Message::AllDayPress(*day));
+        lines = lines.push(style::takes_text(app, cell, DropAt::AllDay(*day)));
     }
     let bars = bar_lines(app, &layout.bars, layout.bar_rows, cols);
     let mut layers: Vec<Element<'a, Message>> = vec![
@@ -318,7 +319,7 @@ fn day_column<'a>(app: &'a App, day: NaiveDate, slots: &[Slot]) -> Element<'a, M
             .push(vline())
             .push(lines.width(Length::Fill))
             .into(),
-        press_layer(day),
+        press_layer(app, day),
     ];
     // While an event is resized its preview stands in for it, so two sets of times never overlap.
     let resized = app
@@ -390,20 +391,25 @@ fn task_layer<'a>(app: &'a App, day: NaiveDate, item: &Item<'a>, top: u32) -> El
         .into()
 }
 
-/// One transparent target for every quarter hour of the day, under the events: a press on it starts a new event.
-fn press_layer<'a>(day: NaiveDate) -> Element<'a, Message> {
-    let mut quarters = column::with_capacity(96);
-    for q in 0..96u32 {
-        quarters = quarters.push(
-            mouse_area(
-                widget::space::vertical()
-                    .width(Length::Fill)
-                    .height(QUARTER_H),
-            )
-            .on_press(Message::SlotPress { day, quarter: q }),
-        );
+/// One transparent target for every quarter hour of the day, under the events: a press on it starts a new event,
+/// and so does text dropped on a half hour.
+fn press_layer<'a>(app: &'a App, day: NaiveDate) -> Element<'a, Message> {
+    let quarter = |q: u32| {
+        mouse_area(
+            widget::space::vertical()
+                .width(Length::Fill)
+                .height(QUARTER_H),
+        )
+        .on_press(Message::SlotPress { day, quarter: q })
+    };
+    let mut halves = column::with_capacity(48);
+    for h in 0..48u32 {
+        let half = column::with_capacity(2)
+            .push(quarter(2 * h))
+            .push(quarter(2 * h + 1));
+        halves = halves.push(style::takes_text(app, half, DropAt::Quarter(day, 2 * h)));
     }
-    container(quarters).width(Length::Fill).into()
+    container(halves).width(Length::Fill).into()
 }
 
 /// The span a press and drag on empty slots has selected so far: an outlined block with a plain title.

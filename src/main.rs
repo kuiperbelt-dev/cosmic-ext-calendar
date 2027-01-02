@@ -6,11 +6,23 @@ mod say;
 use calendar_core::show::Show;
 use cosmic::iced::Size;
 use cosmic_ext_calendar::app::{App, Cli, DEFAULT_SIZE};
+use cosmic_ext_parts::transfer::paths_of_uri_list;
 
 const USAGE: &str = "usage: cosmic-ext-calendar
+       cosmic-ext-calendar FILE.ics...
        cosmic-ext-calendar --show-event SOURCE UID RID START
        cosmic-ext-calendar --show-day YYYY-MM-DD
        cosmic-ext-calendar --version | --help";
+
+/// A path or `file://` address as the full path a window that is already running can open.
+fn full_path(argument: &str) -> Option<String> {
+    let path = if argument.contains("://") {
+        paths_of_uri_list(argument.as_bytes()).pop()?
+    } else {
+        std::path::absolute(argument).ok()?
+    };
+    path.into_os_string().into_string().ok()
+}
 
 fn main() {
     let start = if std::env::args_os()
@@ -64,10 +76,17 @@ fn main() {
                 std::process::exit(2);
             }
         },
-        Some(_) => {
+        Some(option) if option.starts_with('-') => {
             say!("{USAGE}");
             std::process::exit(2);
         }
+        Some(_) => match args.iter().map(|a| full_path(a)).collect() {
+            Some(paths) => flags = Cli::open_files(paths),
+            None => {
+                say!("{USAGE}");
+                std::process::exit(2);
+            }
+        },
         None => {}
     }
     let settings = cosmic::app::Settings::default()

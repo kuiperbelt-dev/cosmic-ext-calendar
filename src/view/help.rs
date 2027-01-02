@@ -73,6 +73,7 @@ fn groups() -> [(String, Vec<(MenuAction, String)>); 4] {
             fl!("keys-events"),
             vec![
                 (A::NewEvent, fl!("menu-new-event")),
+                (A::OpenFile, fl!("menu-open-file")),
                 (A::FocusNext, fl!("menu-focus-next")),
                 (A::FocusPrevious, fl!("menu-focus-previous")),
                 (A::OpenFocused, fl!("keys-open")),

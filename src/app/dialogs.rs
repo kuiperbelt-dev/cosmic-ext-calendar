@@ -27,7 +27,7 @@ pub(super) enum Asked {
 
 impl App {
     pub(super) fn asked(&self) -> Option<Asked> {
-        if self.pending.is_some() {
+        if self.pending.is_some() || self.import.is_some() {
             Some(Asked::Question)
         } else if self.color_menu.as_ref().is_some_and(|m| m.picker.is_some()) {
             Some(Asked::Color)
@@ -51,6 +51,9 @@ impl App {
 
     /// What the main button of the dialog that is up does.
     fn primary(&self) -> Option<Message> {
+        if self.import.is_some() {
+            return Some(Message::Import(super::ImportMsg::Add));
+        }
         if self.quick.is_some() {
             return Some(Message::Quick(QuickMsg::Add));
         }

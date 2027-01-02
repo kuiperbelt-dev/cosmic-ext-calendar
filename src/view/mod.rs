@@ -8,6 +8,7 @@ pub mod editor;
 pub mod first_run;
 pub mod grid;
 pub mod help;
+mod import;
 pub mod invitations;
 mod keys;
 pub mod month;
@@ -195,6 +196,7 @@ fn undo_bar<'a>(change: &Change, today_year: i32, can_undo: bool) -> Element<'a,
         Change::TaskDeleted => fl!("task-deleted"),
         Change::Added(None) => fl!("added"),
         Change::Added(Some(day)) => fl!("added-to", date = popover::short_date(*day, today_year)),
+        Change::Imported(count) => fl!("events-added", count = (*count as i64)),
         Change::Discarded => fl!("discarded"),
         Change::DaysMissing { count, event } => crate::app::days_missing_text(*count, event),
     };
@@ -286,7 +288,8 @@ pub fn dialog(app: &App) -> Option<Element<'_, Message>> {
     if app.dialog_open {
         return Some(accounts_dialog(app.copied > 0));
     }
-    quick::dialog(app)
+    import::dialog(app)
+        .or_else(|| quick::dialog(app))
         .or_else(|| editor::dialog(app))
         .or_else(|| colors::dialog(app))
 }

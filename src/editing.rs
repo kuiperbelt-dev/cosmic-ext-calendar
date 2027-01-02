@@ -280,6 +280,8 @@ pub enum DragKind {
     Days(DayGrid),
     /// The bottom edge of a timed event: moves its end.
     Resize,
+    /// An event that cannot be moved here: it can only be dragged out of the window.
+    Out,
 }
 
 /// A press on an event that may turn into a move.
@@ -321,6 +323,8 @@ pub enum Change {
     TaskDeleted,
     /// Something new. Holds the day it is on when that is not in view, to say and to go to.
     Added(Option<NaiveDate>),
+    /// This many events added from a file.
+    Imported(usize),
     /// An editor or quick add closed with words in it.
     Discarded,
     /// Saved, and then these changed days were missing on the server. Taking that back adds them.

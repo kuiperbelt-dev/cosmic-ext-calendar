@@ -452,7 +452,7 @@ pub fn alert_choices() -> Vec<Option<chrono::Duration>> {
 }
 
 /// The editor's fields for a draft that has not been written.
-fn form_of(source: &Source, d: &Draft, h24: bool) -> Form {
+pub(super) fn form_of(source: &Source, d: &Draft, h24: bool) -> Form {
     let mut form = Form::new_span(d.start, d.end, source.uid.clone(), h24);
     form.title.clone_from(&d.summary);
     form.location.clone_from(&d.location);

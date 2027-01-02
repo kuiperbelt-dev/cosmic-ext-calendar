@@ -163,6 +163,7 @@ week-start-monday = Monday
 week-start-saturday = Saturday
 
 menu-new-event = New event
+menu-open-file = Open calendar file…
 new = New
 new-tip = New (Ctrl+N)
 search-tip = Search… (Ctrl+F)
@@ -446,4 +447,44 @@ getting-calendars = Getting your calendars…
 duplicate = Duplicate
 short-date = { $month } { $day }
 short-date-year = { $month } { $day }, { $year }
+# The line another program gets for an event dragged out of the window
+copied-line = { $title } ({ $when })
 discarded = Edit discarded
+
+import-choose = Open calendar file
+import-filter = Calendar files
+import-add-one = Add event
+import-add-many = { $count ->
+    [0] Add events
+    [one] Add 1 event
+   *[other] Add { $count } events
+}
+import-calendar = Calendar
+import-when = When
+import-where = Where
+import-repeats = Repeats
+import-notes = Notes
+import-here = Already in this calendar
+import-invitation = Added without guests. No answer is sent.
+import-zone = A time zone in the file is not known. Your own is used.
+import-tasks-left = { $count ->
+    [one] 1 task left out.
+   *[other] { $count } tasks left out.
+}
+import-unread-left = { $count ->
+    [one] 1 event could not be read.
+   *[other] { $count } events could not be read.
+}
+import-unopened = The file could not be opened.
+import-unreadable = No events could be read from that.
+import-too-large = The file is larger than 5 MB.
+import-too-many = The file holds more than { $count } events.
+import-cancels = The file cancels an event. There is nothing to add.
+import-failed = { $count ->
+    [one] 1 event could not be added.
+   *[other] { $count } events could not be added.
+}
+events-added = { $count ->
+    [one] Event added
+   *[other] { $count } events added
+}

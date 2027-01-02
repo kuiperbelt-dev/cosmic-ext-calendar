@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use chrono_tz::Tz;
+use eds_calendar::Saved;
 use eds_calendar::ical::parse_events;
 use eds_calendar::todo::uid_of;
 use eds_calendar::{Client, Error, Event, Scope, Source, TASK_CHANGED, TASK_GONE, local_zone};
@@ -43,6 +44,18 @@ pub enum Step {
     CreateTask {
         source: Source,
         ics: String,
+    },
+    /// Adds the events of a file, each by its UID with its parts, and names in `added` those that are there then.
+    /// One already stored under its UID is left as it is.
+    Import {
+        source: Source,
+        events: Vec<(String, Vec<String>)>,
+        added: Arc<Mutex<Vec<String>>>,
+    },
+    /// Removes what `Import` added.
+    Unimport {
+        source: Source,
+        added: Arc<Mutex<Vec<String>>>,
     },
     /// Removes a task and the tasks under it, parents first in `tasks`, and forgets what is kept here for them.
     /// Fails with `changed`, leaving all of them, when one says something else than the window showed.
@@ -81,6 +94,8 @@ impl Step {
             Step::CreateEvent { source, .. }
             | Step::RemoveEvent { source, .. }
             | Step::CreateTask { source, .. }
+            | Step::Import { source, .. }
+            | Step::Unimport { source, .. }
             | Step::DeleteTasks { source, .. }
             | Step::RestoreTasks { source, .. }
             | Step::ModifyTask { source, .. }
@@ -90,13 +105,14 @@ impl Step {
 
     fn what(&self) -> What {
         match self {
-            Step::RemoveEvent { .. } => What::UndoEvent,
+            Step::RemoveEvent { .. } | Step::Unimport { .. } => What::UndoEvent,
             Step::RemoveTask { .. } | Step::RestoreTasks { .. } => What::UndoTask,
             Step::DeleteTasks { .. } => What::DeleteTask,
             Step::ModifyTask { change, .. } if change.is_undo() => What::UndoTask,
-            Step::ModifyTask { .. } | Step::CreateEvent { .. } | Step::CreateTask { .. } => {
-                What::Edit
-            }
+            Step::ModifyTask { .. }
+            | Step::CreateEvent { .. }
+            | Step::CreateTask { .. }
+            | Step::Import { .. } => What::Edit,
         }
     }
 }
@@ -181,6 +197,68 @@ fn run(rx: mpsc::Receiver<Job>, tx: UnboundedSender<Done>) {
             return;
         }
     }
+}
+
+/// Adds every event it can; fails when one of them is not there afterward.
+fn import(
+    client: &Client,
+    source: &Source,
+    events: &[(String, Vec<String>)],
+    added: &Mutex<Vec<String>>,
+) -> Result<(), Error> {
+    let holds = |uid: &str| {
+        let held = client.snapshot_event(source, uid);
+        held.map(|s| !s.components.is_empty())
+    };
+    let mut result = Ok(());
+    for (uid, parts) in events {
+        let write = || {
+            if holds(uid)? {
+                return Err(Error("exists".into()));
+            }
+            let saved = Saved {
+                components: parts.clone(),
+                ..Default::default()
+            };
+            let written = client.restore_event(source, &saved);
+            // Kept in part, it is there and Undo has to take it.
+            if written.is_err() && holds(uid)? {
+                added
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(uid.clone());
+            }
+            written.map(|()| {
+                added
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(uid.clone())
+            })
+        };
+        result = write().and(result);
+    }
+    result
+}
+
+fn unimport(client: &Client, source: &Source, added: &Mutex<Vec<String>>) -> Result<(), Error> {
+    let added = added.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let mut result = Ok(());
+    for uid in added {
+        let remove = || {
+            let stored = client.snapshot_event(source, &uid)?.components;
+            let stored = parse_events(&stored.join("\r\n"), local_zone())
+                .into_iter()
+                .next();
+            // Already gone.
+            let Some(mut event) = stored else {
+                return Ok(());
+            };
+            event.source.clone_from(&source.uid);
+            client.remove_event(source, &event, Scope::All)
+        };
+        result = remove().and(result);
+    }
+    result
 }
 
 /// Whether two readings of an event say the same to the user.
@@ -338,6 +416,12 @@ fn put_kept_back(change: &Change) {
 fn apply(client: &Client, step: &Step, given: &mut Given) -> Result<(), Error> {
     match step {
         Step::CreateEvent { source, component } => client.create_event_text(source, component),
+        Step::Import {
+            source,
+            events,
+            added,
+        } => import(client, source, events, added),
+        Step::Unimport { source, added } => unimport(client, source, added),
         Step::RemoveEvent { source, component } => {
             let mut event = parse_events(component, local_zone())
                 .into_iter()

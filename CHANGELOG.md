@@ -1,5 +1,13 @@
 # Calendar changelog
 
+## 0.2.0 (2027-01-01)
+
+- Open calendar files (.ics): drop one on the window, choose File > Open calendar file (Ctrl+O), or open it from
+  your file manager. Calendar shows what is in it and adds only what you confirm, with Undo.
+- Drag an event out of the window to give it to another app: as a calendar file, or as one line of text with its title
+  and time. The file leaves out the notes, the guests, attachments and alerts.
+- Drop text on a day to start a new event there. A time in the text, such as "1pm", becomes the event's time.
+
 ## 0.1.5 (2026-12-31)
 
 - Checking a task off draws the check mark in its circle.

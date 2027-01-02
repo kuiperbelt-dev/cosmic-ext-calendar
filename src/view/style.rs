@@ -8,8 +8,9 @@ use cosmic::iced::widget::container::Style;
 use cosmic::iced::{Alignment, Background, Border, Color, Length};
 use cosmic::widget::{self, container, row};
 use cosmic::{Element, theme};
+use cosmic_ext_parts::transfer::{self, Wants};
 
-use crate::app::{App, Message};
+use crate::app::{App, DropAt, Message, OWN_DRAG};
 
 /// Space between the edge of a chip and its text.
 pub const CHIP_PAD: f32 = 4.0;
@@ -265,4 +266,23 @@ pub fn weekday_initial(d: Weekday) -> String {
 
 pub fn weekday_long(d: Weekday) -> String {
     calendar_core::names::weekday_long(d)
+}
+
+/// `content` as a place of a day that takes dropped text, marked while text is over it. What a calendar program
+/// hands over as a calendar entry is not taken: its text would stand in for it.
+pub fn takes_text<'a>(
+    app: &App,
+    content: impl Into<Element<'a, Message>>,
+    at: DropAt,
+) -> Element<'a, Message> {
+    let wants = if app.blocked() {
+        Wants::new()
+    } else {
+        Wants::new()
+            .own("text/calendar")
+            .files()
+            .text()
+            .not(OWN_DRAG)
+    };
+    transfer::area(content, wants, move |given| Message::Dropped(at, given))
 }

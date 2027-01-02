@@ -989,7 +989,7 @@ dependencies = [
 
 [[package]]
 name = "cosmic-ext-calendar"
-version = "0.1.5"
+version = "0.2.0"
 dependencies = [
  "account-bar",
  "anchored",
@@ -1011,6 +1011,7 @@ dependencies = [
  "rust-embed",
  "serde",
  "serde_json",
+ "smithay-clipboard",
  "tempfile",
  "tokio",
  "zbus 5.19.0",
@@ -1030,7 +1031,10 @@ version = "0.1.0"
 dependencies = [
  "cosmic-ext-new-id",
  "iced_accessibility",
+ "libc",
  "libcosmic",
+ "ron",
+ "serde",
  "zbus 6.7.0",
  "zruntime",
 ]
@@ -4914,7 +4918,6 @@ dependencies = [
 [[package]]
 name = "smithay-clipboard"
 version = "0.8.0"
-source = "git+https://github.com/pop-os/smithay-clipboard?tag=sctk-0.20#859b02c88f45c554049a67c6ddeec1692ce0e20b"
 dependencies = [
  "libc",
  "raw-window-handle",

@@ -26,6 +26,7 @@ const MENU_W: u16 = 320;
 pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
     let file = vec![
         Item::Button(fl!("menu-new-event"), None, MenuAction::NewEvent),
+        Item::Button(fl!("menu-open-file"), None, MenuAction::OpenFile),
         Item::Divider,
         Item::Button(fl!("menu-accounts"), None, MenuAction::Accounts),
         Item::Divider,

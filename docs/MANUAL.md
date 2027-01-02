@@ -8,6 +8,7 @@ see the [README](../README.md).
 - [Adding accounts](#adding-accounts)
 - [The window](#the-window)
 - [Making events](#making-events)
+- [Opening calendar files](#opening-calendar-files)
 - [Changing and deleting events](#changing-and-deleting-events)
 - [Undo](#undo)
 - [Invitations](#invitations)
@@ -72,6 +73,11 @@ Dates typed as numbers, such as `3/4`, are read in the order of your region.
 
 Press Enter to add. Press **Details** or Ctrl+Enter to finish in the full editor.
 
+**From another app.** Drop text on a day in Day, Week or Month. The new event's editor opens with the text as its
+title; add it or cancel it. A time in the text, such as `Lunch with Anna 1pm`, sets the time. The day is the one you
+drop on. Text of more than one line goes into the notes. A dropped calendar file is opened, see
+[Opening calendar files](#opening-calendar-files).
+
 **On the grid.** In Day or Week, click an empty slot for an hour, or drag down for longer. Click the all-day row for an
 all-day event. Type a title, then press Enter.
 
@@ -108,11 +114,30 @@ Calendars kept only on this computer say **(this computer)**.
 Saving an event without touching its alerts leaves them as stored, including those that
 cannot be changed here, such as email or sound alerts. These are listed in words.
 
+## Opening calendar files
+
+Calendar reads `.ics` files, such as the one with a booking or an invitation.
+
+- Drop the file on the window, choose **File > Open calendar file…** (Ctrl+O), or open it from your file manager.
+- Calendar shows what is in it. Nothing is saved until you press **Add**. For several events, untick the ones to
+  leave out.
+- An event that is already in the chosen calendar is not added again or updated.
+- An invitation is added without its guests. Nobody gets an answer.
+- Alerts, attachments and links in the file are left out. Timed events get your alert for new events.
+- Tasks are left out. A file may hold 2,000 events and 5 MB at most.
+- **Undo** removes what was just added.
+
+![The question about a calendar file](images/import.png)
+
 ## Changing and deleting events
 
 - Press **Edit** on an event's card, or Ctrl+E.
 - Drag an event in Day or Week to move it. Drag its bottom edge to change when it ends. Times snap to 15 minutes.
 - Drag all-day events, and events in Month, to another day.
+- Drag an event out of the window to give it to another app. A file manager gets a file such as `Dentist.ics`, a
+  text field gets `Dentist (Mar 9, 11:00 AM)`. The file holds the title, times, place, repeat rule, color and
+  categories, never the notes, guests, attachments or alerts. A repeating event goes with its repeat. The event
+  stays in your calendar.
 - Press **Delete** on the card, or the Delete key.
 
 For a repeating event, Calendar asks whether you mean **This event**, **This and following** or **All events**. A new
@@ -147,7 +172,7 @@ With **All events**, only what you changed is written: a title of its own on one
 Some calendars' servers write to guests. There, Calendar says so before you move, resize, change or delete an event
 with guests, and such an event cannot go to another calendar.
 
-Invitations from others and events in locked calendars cannot be dragged. In an invitation, you can change the title,
+Invitations from others and events in locked calendars cannot be moved by dragging. In an invitation, you can change the title,
 place and notes, but not the time. Deleting one tells the organizer that you decline, when the calendar's server writes
 to people.
 
@@ -273,6 +298,7 @@ Ctrl+? shows this list in the app.
 | Arrow keys | Move the day in Month and Year; move through search results |
 | Ctrl+N | Quick add |
 | Ctrl+Enter | From quick add, open the editor |
+| Ctrl+O | Open a calendar file |
 | Ctrl+Up, Ctrl+Down | Previous, next event |
 | Enter | Open the event or day |
 | Ctrl+E | Edit |
@@ -290,6 +316,8 @@ Ctrl+? shows this list in the app.
 
 - `cosmic-ext-calendar` opens the window, or raises the one that is open.
 - `cosmic-ext-calendar --version` and `--help`.
+- `cosmic-ext-calendar FILE.ics` opens calendar files.
+- `cosmic-ext-calendar --show-day 2027-03-10` opens one day.
 - `cosmic-ext-calendar --show-event SOURCE UID RID START` opens one event. Alerts use it.
 
 ## Troubleshooting
